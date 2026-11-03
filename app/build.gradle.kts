@@ -28,7 +28,6 @@ val appVersion = HamigoVersion.create(versionProperties.getProperty("version"),
     buildNumber, channel, providers.gradleProperty("hamigoPrereleaseNumber").getOrElse(versionProperties.getProperty("prereleaseNumber")).toInt(), revision.take(8), dirty)
 val isDev = !appVersion.isPublic
 val appId = "com.malfreyt.alexandre.hamigo" + if (isDev) ".dev" else ""
-val legacyLinkPath = if(isDev) "/hamigo-dev/" else "/hamigo/"
 val linkPath = if(isDev) "/projects/Hamigo-dev/" else "/projects/Hamigo/"
 val linkScheme = if(isDev) "hamigo-dev" else "hamigo"
 
@@ -83,7 +82,6 @@ android {
         buildConfigField("String", "CHANNEL", "\"$channel\"")
         manifestPlaceholders["hamigoLabel"] = if(isDev) "Hamigo Dev" else "Hamigo"
         manifestPlaceholders["hamigoLinkPath"] = linkPath
-        manifestPlaceholders["hamigoLegacyLinkPath"] = legacyLinkPath
         manifestPlaceholders["hamigoScheme"] = linkScheme
     }
     buildFeatures { compose = true; buildConfig = true }

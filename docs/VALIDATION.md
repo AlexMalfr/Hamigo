@@ -1,5 +1,10 @@
 # Validation de Hamigo
 
+## Retrait de l’ancien domaine GitHub Pages — 3 novembre 2026
+
+- Sur un worktree isolé de `main` (`b67e43e`), assemblage debug, tests JVM, compilation de l’APK de tests Android et lint debug réussis. Le test instrumenté de parsing a été adapté pour refuser les deux formes de l’ancien lien, mais n’a pas été exécuté : aucun appareil ADB détecté.
+- L’ancien domaine est retiré du manifeste et du parseur ; le domaine OVH et le schéma natif restent en place. Les sources du site et de ses pages de retour sont déjà suivies sous `web/`. Aucun déploiement OVH ni installation sur téléphone effectué.
+
 ## Correction des releases 0.38 et 0.42 — 8 octobre 2026
 
 - La correction 0.42 compile en debug et en APK de tests ; **92 tests JVM passent** et lint conserve **0 erreur, 95 avertissements et une indication**. Rapports : `output/ui-0.42-correction/build-debug.txt` et `build-test-final.txt`.

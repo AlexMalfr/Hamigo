@@ -56,3 +56,9 @@ des anciennes invitations GitHub Pages, avec conservation de leur query.
 L’ancien callback reste enregistré dans l’app OAuth GitHub pour les APK déjà
 installés. Les nouvelles versions utilisent exclusivement le nouveau callback,
 vérifié strictement par origine, chemin et état PKCE.
+
+À partir de la v1.0, seul le site OVH est retenu pour la distribution publique.
+Les nouvelles versions ne déclarent plus le domaine GitHub Pages et refusent
+ses anciennes invitations collées ou scannées. Les fichiers de redirection
+historiques restent dans le dépôt comme archive ; ils ne sont pas requis par
+le site OVH.

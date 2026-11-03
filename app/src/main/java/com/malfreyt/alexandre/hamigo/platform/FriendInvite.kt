@@ -15,7 +15,6 @@ object FriendInvite {
     const val HTTPS_BASE = HamigoLinks.INVITATION
     private val idPattern = Regex("[a-fA-F0-9]{5,64}")
     private val httpsBase = Uri.parse(HTTPS_BASE)
-    private val legacyPath = if (BuildConfig.CHANNEL == "dev") "/hamigo-dev" else "/hamigo"
 
     fun link(gistIdOrUrl: String): String = HTTPS_BASE + "?invite=" + GitHubSync.gistId(gistIdOrUrl).lowercase()
 
@@ -25,7 +24,6 @@ object FriendInvite {
         if (uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
         val expected = when {
             uri.scheme == "https" && uri.host == httpsBase.host && uri.path == httpsBase.path -> true
-            uri.scheme == "https" && uri.host == "alexmalfr.github.io" && uri.path in listOf(legacyPath, "$legacyPath/") -> true
             uri.scheme == BuildConfig.LINK_SCHEME && uri.host == "join" && uri.path in listOf("", "/") -> true
             else -> false
         }
