@@ -136,6 +136,8 @@ class AppModel internal constructor(
         android.widget.Toast.makeText(context,"Cette action est désactivée pendant le tutoriel. Termine-le pour y accéder.",android.widget.Toast.LENGTH_SHORT).show()
         return false
     }
+    internal var wrappedSeason by mutableStateOf(wrappedYear(java.time.LocalDate.now()))
+    internal var wrappedRequest by mutableStateOf<Int?>(null)
     private var routeState by mutableStateOf("path")
     var route:String
         get()=routeState

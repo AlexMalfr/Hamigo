@@ -136,6 +136,8 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        intent?.getIntExtra("hamigo_wrapped", 0)?.takeIf { it == wrappedYear(java.time.LocalDate.now()) }
+            ?.let { model.wrappedRequest = it }
         intent?.getStringExtra("hamigo_route")?.takeIf {it in setOf("path","friends")}?.let {model.route=it}
         if(intent?.action==Intent.ACTION_VIEW&&callback!=null&&HamigoLinks.isFeedbackReturn(callback)) {
             // Keep the question, memo, scroll and draft that were present before opening Tally.
@@ -217,10 +219,12 @@ private data class BackScreenSnapshot(
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model,lifecycle) {
         lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            model.wrappedSeason = wrappedYear(java.time.LocalDate.now())
             var day=StudyDay.date()
             while(kotlinx.coroutines.currentCoroutineContext().isActive) {
                 val now=java.time.Instant.now()
                 kotlinx.coroutines.delay(java.time.Duration.between(now,StudyDay.nextBoundary(now)).toMillis().coerceIn(100L,60_000L))
+                model.wrappedSeason = wrappedYear(java.time.LocalDate.now())
                 val next=StudyDay.date()
                 if(next!=day) {day=next;model.refresh();if(!model.diagnosticModel)HomeWidgets.progressChanged(dayContext)}
             }
@@ -305,6 +309,27 @@ private data class BackScreenSnapshot(
     }
     if(model.showWelcome) {OnboardingScreen(model);SocialRulesDialog(model);return}
     val p=model.progress
+    if (!model.diagnosticModel && !diagnosticPreview && !model.tour.active) {
+        LaunchedEffect(lifecycle, model.wrappedSeason) {
+            lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+                withContext(Dispatchers.IO) {
+                    com.malfreyt.alexandre.hamigo.platform.WrappedNotice.check(dayContext)
+                }
+            }
+        }
+    }
+    val request = model.wrappedRequest
+    if (request != null && !model.tour.active && model.session == null && model.lesson == null &&
+        model.resource == null && !model.socialConsentPending && !model.socialDataConsentPending &&
+        model.oauthSession == null && model.authSession == null && !model.debugToolsOpen) {
+        LaunchedEffect(request, model.wrappedSeason) {
+            if (request == wrappedYear(java.time.LocalDate.now())) model.route = "profile"
+            else model.wrappedRequest = null
+        }
+        if (request == model.wrappedSeason && model.route == "profile") {
+            WrappedDialog(model.displayedProgress ?: p) { model.wrappedRequest = null }
+        }
+    }
     LaunchedEffect(model.route,model.session,model.lesson,model.resource) {
         if(backSource?.isCurrent(model)==false) resetBackMotion()
     }

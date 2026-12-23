@@ -92,6 +92,9 @@ fun ProfileScreen(model: AppModel, content: Content) {
                     .border(3.dp,Cream,CircleShape))
             }
         }
+        model.wrappedSeason?.let { year ->
+            item(key = "wrapped") { WrappedBanner(year) { model.wrappedRequest = year } }
+        }
         item(key = "profile-level") {
             Panel(color = Mist) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {

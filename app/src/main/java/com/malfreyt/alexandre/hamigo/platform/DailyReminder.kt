@@ -201,6 +201,7 @@ object DailyReminder {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
+            WrappedNotice.ACTION -> WrappedNotice.check(context)
             DailyReminder.ACTION_REMIND -> {
                 DailyReminder.schedule(context)
                 // A daily reminder replaces an older postponed reminder rather than doubling it.
@@ -213,6 +214,7 @@ class ReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 DailyReminder.schedule(context)
+                WrappedNotice.check(context)
                 DailyReminder.restoreSnooze(context)
                 HomeWidgets.refresh(context)
             }
