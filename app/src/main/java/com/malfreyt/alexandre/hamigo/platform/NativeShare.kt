@@ -457,14 +457,14 @@ object NativeShare {
         } finally { bitmap.recycle() }
     }
 
-    private fun newFile(context: Context, prefix: String, suffix: String): File {
+    internal fun newFile(context: Context, prefix: String, suffix: String): File {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1000
         dir.listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
         return File.createTempFile(prefix, suffix, dir)
     }
 
-    private fun shareFile(context: Context, file: File, mime: String, title: String, text: String? = null) {
+    internal fun shareFile(context: Context, file: File, mime: String, title: String, text: String? = null) {
         val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val intent = Intent(Intent.ACTION_SEND).setType(mime)
             .putExtra(Intent.EXTRA_STREAM, uri)

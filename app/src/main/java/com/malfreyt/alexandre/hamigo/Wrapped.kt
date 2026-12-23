@@ -20,7 +20,8 @@ internal data class Wrapped(
     val peakXp: Long,
     val answers: Int,
     val correct: Int,
-    val incomplete: Boolean
+    val incomplete: Boolean,
+    val runEnd: LocalDate? = null
 ) {
     companion object {
         fun read(state: JSONObject, now: Instant, zone: ZoneId): Wrapped {
@@ -34,6 +35,7 @@ internal data class Wrapped(
             }.sorted().toList()
             var run = 0
             var longest = 0
+            var runEnd: LocalDate? = null
             var peak: LocalDate? = null
             var total = 0L
             var best = 0L
@@ -42,7 +44,7 @@ internal data class Wrapped(
                 total += points
                 if (points > best) { best = points; peak = day }
                 run = if (dates.getOrNull(index - 1) == day.minusDays(1)) run + 1 else 1
-                longest = maxOf(longest, run)
+                if (run > longest) { longest = run; runEnd = day }
             }
             // Count even a second answer worth zero XP. Never distribute undated totals over years.
             var answers = 0
@@ -62,7 +64,7 @@ internal data class Wrapped(
             val missing = state.optLong("answers") > known ||
                 (state.optLong("xp") > 0 && daily.length() == 0) ||
                 (total > 0 && answers == 0)
-            return Wrapped(end, total, dates.size, longest, peak, best, answers, correct, missing)
+            return Wrapped(end, total, dates.size, longest, peak, best, answers, correct, missing, runEnd)
         }
     }
 }
@@ -70,13 +72,20 @@ internal data class Wrapped(
 internal enum class Track { COVER, ANSWERS, POWER, RUN, PEAK, FINALE }
 internal data class Story(val track: Track, val label: String, val headline: String, val caption: String, val note: String? = null)
 
+internal fun Number.wrappedNumber(): String = NumberFormat.getIntegerInstance(Locale.FRANCE).format(this)
+internal fun LocalDate.wrappedDate(): String = format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE))
+
 internal fun Wrapped.stories(): List<Story> = buildList {
     val year = through.year
-    val french = Locale.FRANCE
-    fun Number.pretty() = NumberFormat.getIntegerInstance(french).format(this)
-    fun LocalDate.shortDate() = format(DateTimeFormatter.ofPattern("d MMMM", french))
     val quiet = days == 0 && answers == 0
-    val busy = days >= 20 || answers >= 100 || xp >= 300
+    // Select the explanation with the same thresholds as the award.
+    val milestone = when {
+        days >= 20 -> "au moins 20 jours avec XP"
+        answers >= 100 -> "au moins 100 réponses"
+        xp >= 300 -> "au moins 300 XP"
+        else -> null
+    }
+    val busy = milestone != null
     val tiny = !busy && days <= 3 && answers <= 10 && !incomplete
     add(Story(Track.COVER, "Hamigo Wrapped", "$year", when {
         incomplete -> "Pico a remonté la bande avec les traces disponibles sur cet appareil."
@@ -86,33 +95,32 @@ internal fun Wrapped.stories(): List<Story> = buildList {
         else -> "Pico a rembobiné ton année radio. On se la repasse ensemble ?"
     }))
     if (answers > 0 || !incomplete) {
-        add(Story(Track.ANSWERS, if (answers == 1) "Ta réponse" else "Tes réponses", answers.pretty(), when {
+        add(Story(Track.ANSWERS, if (answers == 1) "Ta réponse" else "Tes réponses", answers.wrappedNumber(), when {
             answers == 0 -> "Aucune réponse enregistrée ici cette année. En revanche, quel magnifique silence studio."
             answers == 1 && tiny && correct == 1 -> "Une seule réponse, et la bonne. Tu as coupé le micro au sommet de ta carrière."
             answers == 1 && tiny -> "Une réponse. Ce n’était pas la bonne. Hamigo a quand même produit tout un générique."
             tiny -> "Pico connaît tes réponses par cœur. Il faut dire que la tournée a été courte."
             correct == answers -> "Tout juste ! Pico a vérifié deux fois."
             correct == 0 -> "Chaque essai te donne une piste à reprendre. Pico garde la fréquence ouverte."
-            else -> "Dont ${correct.pretty()} ${if (correct == 1) "bonne réponse" else "bonnes réponses"}. " +
-                if (busy) "Ça en fait, des occasions de progresser !" else "Et pour le reste, on a le droit de rembobiner."
+            else -> if (busy) "Ça en fait, des occasions de progresser !" else "Et pour le reste, on a le droit de rembobiner."
         }))
     }
-    if (xp > 0 || !incomplete) add(Story(Track.POWER, "XP de l’année", xp.pretty(), when {
+    if (xp > 0 || !incomplete) add(Story(Track.POWER, "XP de l’année", xp.wrappedNumber(), when {
         xp == 0L && quiet -> "Hamigo a conçu une jauge, un graphique et cet écran pour afficher un zéro. Rentable."
         xp == 0L -> "Aucun XP enregistré ici. Les réponses sans gain de points comptent aussi."
         tiny -> "On a failli faire un graphique. Puis on a vu qu’on pouvait tout raconter sur un timbre."
         days == 1 -> "Tout ça en une seule journée avec XP. Une vraie émission spéciale."
-        else -> "Répartis sur ${days.pretty()} jours avec XP. " + if (busy) "Tu as fait chauffer les circuits de Pico." else "Ta station prend son rythme."
+        else -> if (busy) "Tu as fait chauffer les circuits de Pico." else "Ta station prend son rythme."
     }))
     if (days > 0) add(Story(Track.RUN, "Meilleure série avec XP", "$run " + if (run == 1) "jour" else "jours", when {
         run == 1 && tiny -> "Le premier jour, tu étais là. Pour la suite, Hamigo a surtout travaillé son écoute."
-        run == 1 -> if (days == 1 && peak != null) "Une seule date pour ce concert, le ${peak.shortDate()}. Une édition limitée !" else "Entre deux passages, Pico te garde une place sur la bande."
+        run == 1 -> if (days == 1 && peak != null) "Une seule date pour ce concert, le ${peak.wrappedDate()}. Une édition limitée !" else "Entre deux passages, Pico te garde une place sur la bande."
         run >= 7 -> "Sans lâcher la fréquence une seule journée. Même Pico a pris des notes."
         else -> "Des jours d’affilée à gagner des XP. C’est comme ça qu’une habitude s’installe."
     }))
-    if (peak != null && days > 1) add(Story(Track.PEAK, "Pic de puissance", peak.shortDate(),
-        "${peakXp.pretty()} XP en un jour. " + if (busy) "Si ton antenne a rougi, on sait pourquoi." else "Le jour où tout s’est accordé."))
-    add(Story(Track.FINALE, "Ton style radio", when {
+    if (peak != null && days > 1) add(Story(Track.PEAK, "Pic de puissance", peak.wrappedDate(),
+        if (busy) "Si ton antenne a rougi, on sait pourquoi." else "Le jour où tout s’est accordé."))
+    add(Story(Track.FINALE, "Ton récap $year", when {
         quiet && incomplete -> "Bande incomplète"
         quiet -> "Silence radio"
         busy && run >= 7 -> "Onde continue"
@@ -120,10 +128,34 @@ internal fun Wrapped.stories(): List<Story> = buildList {
         tiny -> "Émission flash"
         else -> "Fréquence libre"
     }, when {
-        quiet && incomplete -> "Pas assez de traces datées ici. Après une synchro, tu pourras relancer le bilan."
-        quiet -> "La bande est encore vierge ici. Une réponse et il faudra refaire tout le montage."
-        busy -> "Tu as donné du rythme à cette année. Merci d’avoir partagé la fréquence avec Pico."
-        tiny -> "Court, rare, collector. Si tu reviens demain, on pourra peut-être annoncer une deuxième saison."
-        else -> "Un peu de radio à ton rythme. On se retrouve sur la même fréquence ?"
-    }, "Données locales au ${through.shortDate()} $year." + if (incomplete && !quiet) " Historique partiel." else ""))
+        quiet && incomplete -> "Trop peu de traces datées pour attribuer un style. Reviens après la synchro."
+        quiet -> "Ni réponse ni XP enregistrés ici. Même le souffle de l’antenne a pris des vacances."
+        busy && run >= 7 -> "Tu cumules $milestone et une série d’au moins 7 jours. Du solide !"
+        busy -> "Tu atteins $milestone, avec une série de moins de 7 jours. Quel signal !"
+        tiny -> "Tu restes dans le format court, jusqu’à 10 réponses et 3 jours avec XP. Collector !"
+        incomplete -> "Quelques traces datées, mais un historique partiel. Pico reste à l’écoute."
+        else -> "Plus de 3 jours avec XP ou de 10 réponses, sans atteindre 20 jours, 100 réponses ou 300 XP."
+    }, "Au ${through.wrappedDate()} $year" + if (incomplete) " · Historique partiel" else " · Données locales"))
+}
+
+// Blank metrics remain unknown, rather than turning a missing history into a new zero.
+internal fun Wrapped.recap(): List<Pair<String, String>> {
+    val hasAnswers = answers > 0 || !incomplete
+    val hasXp = days > 0 || !incomplete
+    return listOf(
+        "Réponses" to if (hasAnswers) answers.wrappedNumber() else "—",
+        "Bonnes réponses" to if (hasAnswers) correct.wrappedNumber() else "—",
+        "XP gagnés" to if (hasXp) xp.wrappedNumber() else "—",
+        "Jours avec XP" to if (hasXp) days.wrappedNumber() else "—",
+        "Meilleure série" to when {
+            run == 0 -> "—"
+            run == 1 -> "1 jour"
+            runEnd == null -> "$run jours"
+            else -> {
+                val fmt = DateTimeFormatter.ofPattern("dd/MM",Locale.FRANCE)
+                "$run j · ${runEnd.minusDays(run-1L).format(fmt)} – ${runEnd.format(fmt)}"
+            }
+        },
+        "Pic de puissance" to (peak?.let { "${it.wrappedDate()} · ${peakXp.wrappedNumber()} XP" } ?: "—")
+    )
 }

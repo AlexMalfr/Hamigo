@@ -2,7 +2,17 @@ package com.malfreyt.alexandre.hamigo
 
 import android.animation.ValueAnimator
 import android.graphics.RectF
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.malfreyt.alexandre.hamigo.platform.NativeShare
+import com.malfreyt.alexandre.hamigo.platform.WrappedExport
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -22,7 +32,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -66,23 +75,26 @@ private fun Sleeve(track: Track, animate: Boolean, modifier: Modifier) {
 
 @Composable
 internal fun WrappedDialog(progress: Progress, close: () -> Unit) {
-    val stories by produceState<List<Story>?>(null) {
+    val snapshot by produceState<Wrapped?>(null) {
         val raw = progress.prefs.getString("progress", null)
         value = withContext(Dispatchers.Default) {
             val state = runCatching { JSONObject(raw ?: "{}") }.getOrNull()
             val data = Wrapped.read(state ?: JSONObject(), Instant.now(), ZoneId.systemDefault())
-            (if (state == null) data.copy(incomplete = true) else data).stories()
+            if (state == null) data.copy(incomplete = true) else data
         }
     }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        stories?.let { WrappedPlayer(it, close) } ?: Box(Modifier.fillMaxSize().background(Cream), Alignment.Center) {
+        snapshot?.let { WrappedPlayer(it, close) } ?: Box(Modifier.fillMaxSize().background(Cream), Alignment.Center) {
             CircularProgressIndicator()
         }
     }
 }
 
 @Composable
-internal fun WrappedPlayer(stories: List<Story>, close: () -> Unit) {
+internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
+    val context = LocalContext.current
+    val export = remember(data) { WrappedExport(data) }
+    val stories = export.stories
     val pager = rememberPagerState { stories.size }
     val scope = rememberCoroutineScope()
     val page = pager.currentPage
@@ -112,81 +124,127 @@ internal fun WrappedPlayer(stories: List<Story>, close: () -> Unit) {
             if (motion && abs(index-page)==1) pager.animateScrollToPage(index) else pager.scrollToPage(index)
         }
     }
-    val track = stories[page].track
-    val bg = Color(WrappedArtwork.background(track))
-    val fg = if (track == Track.COVER || track == Track.PEAK) Cream else Ink
-    val view = androidx.compose.ui.platform.LocalView.current
-    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-    SideEffect {
-        if (window != null) androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
-            isAppearanceLightStatusBars = fg == Ink
-            isAppearanceLightNavigationBars = fg == Ink
+    var exporting by remember { mutableStateOf(false) }
+    var requested by remember { mutableStateOf<IntRange?>(null) }
+    fun message(text: String) = Toast.makeText(context,text,Toast.LENGTH_SHORT).show()
+    fun exportSlides(indices: IntRange, share: Boolean = false) {
+        if (exporting) return
+        playing = false
+        exporting = true
+        scope.launch(Dispatchers.Main.immediate) {
+            try {
+                if (share) {
+                    val file = export.shareFile(context,indices.first)
+                    NativeShare.shareFile(context,file,"image/png","Hamigo Wrapped ${data.through.year}")
+                } else {
+                    val count = export.save(context,indices).size
+                    message(if (count==1) "Image enregistrée dans la galerie" else "$count images enregistrées dans la galerie")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("HamigoWrapped", "Export impossible (${e.javaClass.simpleName})")
+                message(if (share) "Impossible d’ouvrir le partage." else "Enregistrement impossible. Vérifie l’espace disponible et les autorisations.")
+            } finally { exporting = false }
         }
     }
-    Column(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing)
-        .padding(horizontal = 18.dp, vertical = 10.dp).testTag("wrapped-player")
-        .semantics { paneTitle = "Hamigo Wrapped" }) {
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            stories.indices.forEach { index ->
-                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(fg.copy(alpha=.23f))) {
-                    if (index <= page) Box(Modifier.fillMaxHeight().fillMaxWidth(
-                        if (page == index && playing) elapsed.value else 1f).background(fg))
-                }
-            }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) requested?.let { exportSlides(it) }
+        else message("Autorise l’écriture pour enregistrer dans la galerie.")
+        requested = null
+    }
+    fun save(indices: IntRange) {
+        playing = false
+        if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(context,Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            != PackageManager.PERMISSION_GRANTED) {
+            requested = indices
+            permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        } else exportSlides(indices)
+    }
+
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+    val lightPage = WrappedArtwork.background(stories[pager.settledPage].track) != WrappedArtwork.dark
+    SideEffect {
+        if (window != null) androidx.core.view.WindowCompat.getInsetsController(window,view).apply {
+            isAppearanceLightStatusBars = lightPage
+            isAppearanceLightNavigationBars = lightPage
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${page+1} / ${stories.size}", color=fg, fontWeight=FontWeight.Bold,
-                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            if (motion && !last) IconButton(feedbackClick { playing = !playing }) {
-                Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    if (playing) "Pause" else "Lecture automatique", tint=fg)
-            }
-            if (!last) TextButton(feedbackClick { go(stories.lastIndex) }) { Text("Passer", color=fg, fontWeight=FontWeight.Bold) }
-            IconButton(feedbackClick(close)) { Icon(Icons.Rounded.Close, "Fermer", tint=fg) }
-        }
-        HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), key = { stories[it].track }) { i ->
-            val story = stories[i]
-            val front = if (story.track == Track.COVER || story.track == Track.PEAK) Cream else Ink
-            BoxWithConstraints(Modifier.fillMaxSize().background(Color(WrappedArtwork.background(story.track)))) {
-                val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                val fraction = if (scale > 1.15f && story.note != null) .36f else .45f
-                val art = (maxHeight * fraction).coerceIn(112.dp,320.dp)
-                val scroll = rememberScrollState()
-                LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) playing = false }
-                Column(Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = maxHeight)
-                    .padding(vertical = 10.dp, horizontal = 6.dp),
-                    verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(story.label, fontWeight=FontWeight.ExtraBold, fontSize=23.sp, lineHeight=27.sp,
-                        color=front, textAlign=TextAlign.Center, modifier=Modifier.semantics { heading() })
-                    val size = when {
-                        story.headline.length <= 4 -> 94
-                        story.headline.length <= 7 -> 64
-                        story.headline.length <= 12 -> 44
-                        else -> 38
-                    } * (this@BoxWithConstraints.maxWidth.value/370f).coerceIn(.68f,1.1f) / kotlin.math.sqrt(scale)
-                    Text(story.headline, color=if(story.track==Track.COVER) Color(WrappedArtwork.yellow) else front,
-                        fontSize=size.sp, lineHeight=(size*1.03f).sp, letterSpacing=(-size*.025f).sp,
-                        fontWeight=FontWeight.Black, textAlign=TextAlign.Center)
-                    Sleeve(story.track, motion && visible && page==i,
-                        Modifier.fillMaxWidth().height(art).padding(vertical=6.dp))
-                    Text(story.caption, color=front, textAlign=TextAlign.Center, fontSize=19.sp, lineHeight=25.sp,
-                        fontWeight=FontWeight.Medium, modifier=Modifier.padding(horizontal=8.dp, vertical=10.dp))
-                    story.note?.let {
-                        Text(it, color=front, textAlign=TextAlign.Center, fontSize=14.sp, lineHeight=18.sp)
+    }
+
+    // The entire page owns its color, system-bar underlay, progress and controls.
+    HorizontalPager(pager, Modifier.fillMaxSize().testTag("wrapped-player")
+        .semantics { paneTitle = "Hamigo Wrapped" }, key = { stories[it].track }) { i ->
+        val story = stories[i]
+        val density = LocalDensity.current
+        val poster = remember(data,i,density.fontScale) { WrappedPoster(data,story,density.fontScale) }
+        val fg = Color(poster.ink)
+        val bg = Color(poster.background)
+        val finale = i == stories.lastIndex
+        val enabled = !exporting && !pager.isScrollInProgress
+        val accessibility = if (i == page) Modifier else Modifier.clearAndSetSemantics { }
+        Column(accessibility.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(vertical=8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=4.dp),
+                horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                stories.indices.forEach { index ->
+                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(fg.copy(alpha=.23f))) {
+                        if (index <= i) Box(Modifier.fillMaxHeight().fillMaxWidth(
+                            if (index == i && playing && i==page) elapsed.value else 1f).background(fg))
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(vertical=6.dp), verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            if (page > 0) OutlinedIconButton(feedbackClick { go(page-1) }, Modifier.size(52.dp),
-                border=BorderStroke(2.dp,fg)) { Icon(Icons.Rounded.ChevronLeft, "Précédent", tint=fg) }
-            Button(feedbackClick { go(if(last) 0 else page+1) },
-                Modifier.weight(1f).heightIn(min=54.dp).testTag("wrapped-next"),
-                colors=ButtonDefaults.buttonColors(containerColor=fg, contentColor=bg)) {
-                Text(if(last) "Rejouer" else if(page==0) "C’est parti" else "Suite", fontWeight=FontWeight.Bold, fontSize=18.sp)
-                Spacer(Modifier.width(6.dp))
-                Icon(if(last) Icons.Rounded.Replay else Icons.Rounded.ChevronRight,null)
+            Row(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp), verticalAlignment=Alignment.CenterVertically) {
+                Text("${i+1} / ${stories.size}", color=fg, fontWeight=FontWeight.Bold,
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                if (motion && !finale) IconButton(feedbackClick { playing = !playing },enabled=enabled) {
+                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        if (playing) "Pause" else "Lecture automatique", tint=fg)
+                }
+                if (!finale) TextButton(feedbackClick { go(stories.lastIndex) }) { Text("Passer", color=fg, fontWeight=FontWeight.Bold) }
+                IconButton(feedbackClick(close)) { Icon(Icons.Rounded.Close, "Fermer", tint=fg) }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+                val width = maxWidth.coerceAtMost(460.dp)
+                val height = width * (poster.layoutHeight / 360f)
+                val scroll = rememberScrollState()
+                LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) playing = false }
+                val rotation = if (motion && visible && page==i) rememberInfiniteTransition(label="Pico").animateFloat(
+                    0f,1f,infiniteRepeatable(tween(7400,easing=LinearEasing)),label="Illustration") else null
+                Box(Modifier.verticalScroll(scroll)) {
+                    Canvas(Modifier.width(width).height(height).semantics { contentDescription=poster.description }) {
+                        val c = drawContext.canvas.nativeCanvas
+                        val checkpoint = c.save()
+                        c.scale(size.width/360f,size.width/360f)
+                        poster.draw(c,rotation?.value ?: .17f)
+                        c.restoreToCount(checkpoint)
+                    }
+                }
+            }
+            if (finale) TextButton(feedbackClick { save(stories.indices) },
+                Modifier.align(Alignment.CenterHorizontally).heightIn(min=48.dp).testTag("wrapped-save-all"),enabled=enabled) {
+                Icon(Icons.Rounded.Collections,null,tint=fg)
+                Spacer(Modifier.width(8.dp))
+                Text("Tout enregistrer (${stories.size})",color=fg,fontWeight=FontWeight.Bold)
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                if (i>0) IconButton(feedbackClick { go(i-1) }) { Icon(Icons.Rounded.ChevronLeft,"Précédent",tint=fg) }
+                if (exporting) Box(Modifier.size(48.dp),Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp),color=fg)
+                } else IconButton(feedbackClick { save(i..i) }, enabled=enabled) {
+                    Icon(Icons.Rounded.FileDownload,"Enregistrer cette image",tint=fg)
+                }
+                IconButton(feedbackClick { exportSlides(i..i,share=true) },enabled=enabled) {
+                    Icon(Icons.Rounded.Share,"Partager cette image",tint=fg)
+                }
+                Button(feedbackClick { go(if(finale) 0 else i+1) },
+                    Modifier.weight(1f).heightIn(min=52.dp).testTag("wrapped-next"),
+                    contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=fg,contentColor=bg)) {
+                    Text(if(finale) "Rejouer" else if(i==0) "C’est parti" else "Suite",fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    if (density.fontScale<=1.4f) Icon(if(finale) Icons.Rounded.Replay else Icons.Rounded.ChevronRight,null)
+                }
             }
         }
     }

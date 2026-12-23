@@ -97,9 +97,11 @@ internal object WrappedArtwork {
         }
         c.restore()
         val light = if (track==Track.COVER || track==Track.PEAK) yellow else dark
-        star(-123f,-65f,20f+3*wave,light)
-        star(131f,64f,25f-4*wave,light)
-        if (track != Track.ANSWERS && track != Track.PEAK) {
+        if (track != Track.FINALE) {
+            star(-123f,-65f,20f+3*wave,light)
+            star(131f,64f,25f-4*wave,light)
+        }
+        if (track == Track.COVER || track == Track.POWER || track == Track.RUN) {
             star(147f,33f,9f,accent)
             star(-138f,80f,11f,accent)
         }

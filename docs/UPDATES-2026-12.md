@@ -13,3 +13,17 @@ Le canal annuel silencieux peut être désactivé séparément du rappel dans An
 ## Livraison en attente de validation
 
 La préversion personnelle utilise le package et la signature historiques, le code déjà installé 59 et un nom distinct. Sa configuration Gradle locale est exclue du dépôt. Aucune modification du circuit de diffusion. Pour une future livraison validée, suivre VERSIONING.md, reprendre les changements dans la branche de version et réserver le prochain numéro via la CI. Le workflow play.yml réagit aux tags v* et aux relances manuelles sur ces tags. Le précontrôle play-preflight.yml est manuel.
+
+## Deuxième préversion locale
+
+Chaque page emporte son fond jusqu’aux bords de la fenêtre, les indicateurs et les commandes pendant le geste. Les pages voisines préchargées restent hors de l’arbre d’accessibilité. La pochette ouvre sur une cassette pour les réponses, un cadran pour les XP, un calendrier pour la série et un billet pour la meilleure journée. Seules les pages que l’historique permet de renseigner sont affichées.
+
+Le récapitulatif final rassemble le style, son explication, les réponses et réussites, les points, le nombre de jours avec XP, la série et le meilleur jour avec son score. La première date est retenue en cas d’égalité. Les tirets signalent une valeur absente ou sans objet.
+
+- Sans activité locale datée, Pico annonce « Silence radio » ou « Bande incomplète » si les données manquent.
+- Dès 20 jours avec XP, 100 réponses ou 300 XP, le style est « Onde continue » si la série atteint sept jours, « Haute puissance » sinon.
+- Sous ces seuils, « Émission flash » récompense au maximum dix réponses et trois jours avec XP dans un historique complet. Le reste relève de « Fréquence libre ».
+
+Les icônes de téléchargement et de partage agissent sur la page affichée. La finale ajoute « Tout enregistrer », qui comprend aussi le récapitulatif. Le rendu est le même dessin que dans le lecteur, au format PNG 1 080 × 1 920 sans les commandes. Le lot utilise l’instantané du lecteur et génère une seule image à la fois. Les images du dossier Pictures/Hamigo sont visibles dans la galerie et peuvent suivre les réglages de sauvegarde du téléphone. Android 8 et 9 demandent l’écriture sur le stockage partagé au premier enregistrement. Android 10 et versions suivantes passent par MediaStore sans cette permission.
+
+Le partage ouvre le sélecteur Android avec un fichier en cache et une autorisation temporaire de lecture. Il n’enregistre rien dans la galerie. Aucun nom, avatar, identifiant de compte, lien de sauvegarde ni contenu de question n’est ajouté aux images. Les résultats personnels restent visibles sur l’image choisie.

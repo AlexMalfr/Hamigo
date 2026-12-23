@@ -27,4 +27,25 @@ class WrappedTest {
         assertTrue(active.stories().none { it.caption.contains("tournée") })
         assertEquals("Haute puissance",active.copy(days=1,run=1).stories().last().headline)
     }
+
+    @Test fun recapAndStyleExplainTheActualMilestone() {
+        val single = Wrapped(date,3,1,1,date,3,1,1,false,date)
+        assertEquals("3",single.recap().toMap()["XP gagnés"])
+        assertEquals("22 décembre · 3 XP",single.recap().toMap()["Pic de puissance"])
+        assertTrue(single.stories().last().caption.contains("10 réponses"))
+        val normal=single.copy(answers=99,xp=299,days=19,run=7)
+        assertEquals("Fréquence libre",normal.stories().last().headline)
+        for ((data,threshold) in listOf(normal.copy(days=20) to "20 jours",
+            normal.copy(answers=100) to "100 réponses",normal.copy(xp=300) to "300 XP")) {
+            val award=data.stories().last()
+            assertEquals("Onde continue",award.headline)
+            assertTrue(award.caption.contains(threshold))
+            val power=data.copy(run=6).stories().last()
+            assertEquals("Haute puissance",power.headline)
+            assertTrue(power.caption.contains("moins de 7 jours"))
+        }
+        val missing=Wrapped(date,0,0,0,null,0,0,0,true)
+        assertTrue(missing.recap().all { it.second=="—" })
+        assertEquals("0",missing.copy(incomplete=false).recap().toMap()["Réponses"])
+    }
 }

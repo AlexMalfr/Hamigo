@@ -1,5 +1,10 @@
 package com.malfreyt.alexandre.hamigo
 
+import android.app.Instrumentation
+import android.content.ContentUris
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.MediaStore
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -63,7 +68,7 @@ class WrappedInstrumentedTest {
     }
     private fun capture(name:String) {
         ui.awaitForegroundFrames()
-        val file=File(context.getExternalFilesDir(null),"wrapped/"+name+".png")
+        val file=File(context.getExternalFilesDir(null),"wrapped-v2/"+name+".png")
         file.parentFile!!.mkdirs()
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot()) {"No screenshot returned for foreground window"}
         try {file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}} finally {bitmap.recycle()}
@@ -89,14 +94,121 @@ class WrappedInstrumentedTest {
         assertTrue(Wrapped.read(JSONObject().put("answers",10),Instant.now(),zone).incomplete)
     }
 
+    private fun transition() {
+        val player=ui.onNodeWithTag("wrapped-player")
+        player.performTouchInput {
+            down(percentOffset(.95f,.48f))
+            moveTo(percentOffset(.48f,.48f),320)
+        }
+        try {
+            capture("mid-swipe")
+            val file=File(context.getExternalFilesDir(null),"wrapped-v2/mid-swipe.png")
+            val bmp=BitmapFactory.decodeFile(file.path)
+            try {
+                val seam=(bmp.width*4/10..bmp.width*6/10).first {
+                    bmp.getPixel(it,bmp.height/20)==WrappedArtwork.mint
+                }
+                for (y in listOf(.05f,.52f,.96f)) {
+                    // The two backgrounds span the system insets as well as the story body.
+                    val row=(bmp.height*y).toInt()
+                    assertEquals(WrappedArtwork.dark,bmp.getPixel(seam-6,row))
+                    assertEquals(WrappedArtwork.mint,bmp.getPixel(seam+6,row))
+                }
+            } finally { bmp.recycle() }
+        } finally {
+            player.performTouchInput { moveTo(percentOffset(.94f,.48f),400); up() }
+            ui.waitForIdle()
+        }
+    }
+
+    private fun gallery(): Set<Uri> {
+        val collection=MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return buildSet {
+            context.contentResolver.query(collection,arrayOf("_id"),"_display_name LIKE ?",
+                arrayOf("Hamigo-Wrapped-%"),null)!!.use { rows ->
+                while(rows.moveToNext()) add(ContentUris.withAppendedId(collection,rows.getLong(0)))
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun verifyExport(all:Boolean, count:Int) {
+        val intents=java.util.concurrent.CopyOnWriteArrayList<Intent>()
+        val monitor=object:Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent:Intent):Instrumentation.ActivityResult? {
+                if(intent.action!=Intent.ACTION_CHOOSER) return null
+                intents+=intent
+                return Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED,null)
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        val before=gallery()
+        try {
+            ui.onNodeWithContentDescription("Partager cette image").performClick()
+            ui.waitUntil(20_000){intents.size==1}
+            val send=intents.single().getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+            assertEquals(Intent.ACTION_SEND,send.action)
+            assertEquals("image/png",send.type)
+            assertTrue(send.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+            val shared=send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+            assertEquals(context.packageName+".files",shared.authority)
+            val content=context.contentResolver
+            val bytes=content.openInputStream(shared)!!.use { it.readBytes() }
+            assertEquals(before,gallery())
+            if(all) ui.onNodeWithTag("wrapped-save-all").performClick()
+            else ui.onNodeWithContentDescription("Enregistrer cette image").performClick()
+            ui.waitUntil(35_000) { (gallery()-before).size==count }
+            var matches=false
+            (gallery()-before).sortedBy { it.lastPathSegment?.toLong() }.forEachIndexed { index, uri ->
+                val saved=content.openInputStream(uri)!!.use { it.readBytes() }
+                val options=BitmapFactory.Options().apply {inJustDecodeBounds=true}
+                BitmapFactory.decodeByteArray(saved,0,saved.size,options)
+                assertEquals(1080,options.outWidth)
+                assertEquals(1920,options.outHeight)
+                assertEquals("image/png",options.outMimeType)
+                val image=BitmapFactory.decodeByteArray(saved,0,saved.size)
+                try {
+                    // A valid 1080 × 1920 image can still contain a tiny drawing in a corner.
+                    val bg=image.getPixel(0,0)
+                    val content=(0 until image.width step 10).flatMap { x ->
+                        (200 until 1750 step 10).filter { y -> image.getPixel(x,y)!=bg }.map { y -> x to y }
+                    }
+                    assertTrue(content.maxOf {it.first}-content.minOf {it.first}>730)
+                    assertTrue(content.maxOf {it.second}-content.minOf {it.second}>900)
+                } finally {image.recycle()}
+                if (saved.contentEquals(bytes)) matches=true
+                if (all) File(context.getExternalFilesDir(null),"wrapped-v2/export-$index.png").writeBytes(saved)
+            }
+            assertTrue("Shared image must also be in the gallery",matches)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            (gallery()-before).forEach { context.contentResolver.delete(it,null,null) }
+        }
+    }
+
     private fun player(count:Int, name:String) {
         Assume.assumeTrue(LocalDate.now().monthValue==12)
         val zone=ZoneId.systemDefault()
         val year=LocalDate.now().year
+        // Construct a single local ledger without repeatedly reparsing and saving all past answers.
+        val state=JSONObject()
+        val days=JSONObject()
+        var xp=0
+        var correct=0
         repeat(count) { n ->
-            val time=LocalDate.of(year,3,1).plusDays((n/5).toLong()).atTime(12,0).atZone(zone)
-            Progress(context,false,Clock.fixed(time.toInstant(),zone)).answer("test-$n",n%5!=4)
+            val date=LocalDate.of(year,3,1).plusDays((n/5).toLong())
+            val day=date.toString()
+            val at=date.atTime(12,0).atZone(zone).toInstant().toEpochMilli()
+            val right=if(n%5==4) 0 else 1
+            val gain=if(right==1) 3 else 1
+            com.malfreyt.alexandre.hamigo.platform.CloudProgress.recordEvent(state,day,gain,
+                answers=1,correct=right,awardKey="answer3:test-$n:$day",at=at)
+            days.put(day,days.optInt(day)+gain)
+            xp+=gain
+            correct+=right
         }
+        state.put("dailyXp",days).put("xp",xp).put("answers",count).put("correct",correct)
+        check(context.getSharedPreferences("hamigo",0).edit().putString("progress",state.toString()).commit())
         val active=ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)).also { scenario=it }
         lateinit var model:AppModel
@@ -113,6 +225,14 @@ class WrappedInstrumentedTest {
         repeat(size) { i ->
             ui.onNodeWithText("${i+1} / $size").assertExists()
             capture("$name-$i")
+            if(count==120 && i==0) transition()
+            if(count==120 && Build.VERSION.SDK_INT>=29) {
+                if(i==1 || i==size-1) {
+                    verifyExport(false,1)
+                    Thread.sleep(2500) // Allow the gallery confirmation to leave the next screenshot.
+                }
+                if(i==size-1) verifyExport(true,size)
+            }
             if(i==0) {
                 ui.mainClock.autoAdvance=false
                 try {
@@ -178,7 +298,7 @@ class WrappedInstrumentedTest {
             Thread.sleep(3500)
             assertEquals(1,notices().size)
             val bitmap=automation.takeScreenshot()
-            val file=File(context.getExternalFilesDir(null),"wrapped/notification.png")
+            val file=File(context.getExternalFilesDir(null),"wrapped-v2/notification.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
             bitmap.recycle()
