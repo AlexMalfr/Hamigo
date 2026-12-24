@@ -219,8 +219,17 @@ class WrappedInstrumentedTest {
         val before=model.progress.totalAnswers
         ui.onNodeWithTag("wrapped-banner").assertIsDisplayed()
         capture("$name-profile")
+        val cues = java.util.concurrent.CopyOnWriteArrayList<FeedbackCue>()
+        if (count == 120) {
+            ui.waitUntil(5_000) { model.interactionFeedback.soundsReady }
+            ui.runOnIdle {
+                model.interactionFeedback.observer = { cue, _, _ ->
+                    if (cue.name.startsWith("WRAPPED_")) cues += cue
+                }
+            }
+        }
         ui.onNodeWithTag("wrapped-banner").performClick()
-        ui.waitUntil(10_000) {ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty()}
+        ui.waitUntil(30_000) {ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty()}
         val size=when(count){0->4;1->5;else->6}
         repeat(size) { i ->
             ui.onNodeWithText("${i+1} / $size").assertExists()
@@ -246,6 +255,11 @@ class WrappedInstrumentedTest {
             ui.waitForIdle()
         }
         ui.onNodeWithText("1 / $size").assertExists()
+        if (count == 120) assertEquals(listOf(
+            FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_DIAL,
+            FeedbackCue.WRAPPED_PAPER, FeedbackCue.WRAPPED_TICKET, FeedbackCue.WRAPPED_AWARD,
+            FeedbackCue.WRAPPED_OPEN
+        ), cues)
         ui.onNodeWithText("Passer").performClick()
         ui.onNodeWithText("Rejouer").assertExists()
         ui.onNodeWithContentDescription("Précédent").performClick()
@@ -268,6 +282,62 @@ class WrappedInstrumentedTest {
             }
         }
     }
+    @Test fun dismissHomeForOneDecemberOnly() {
+        Assume.assumeTrue(LocalDate.now().monthValue == 12)
+        val year = LocalDate.now().year
+        fun start(): AppModel {
+            val active = ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)).also { scenario = it }
+            lateinit var model: AppModel
+            active.onActivity { model = ViewModelProvider(it)[AppModel::class.java] }
+            ui.waitUntil(60_000) { model.content != null && model.interactionFeedback.soundsReady }
+            ui.prepareTestWindow()
+            ui.onNodeWithTag("path-list").assertIsDisplayed()
+            return model
+        }
+        val model = start()
+        val events = java.util.concurrent.CopyOnWriteArrayList<Pair<FeedbackCue, Boolean>>()
+        ui.runOnIdle {
+            model.interactionFeedback.observer = { cue, audible, _ -> events += cue to audible }
+        }
+        val banner = ui.onNodeWithTag("wrapped-banner")
+        val dismiss = ui.onNodeWithTag("wrapped-dismiss")
+        dismiss.assertIsDisplayed()
+        capture("home")
+        banner.performClick()
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("1 / 4").assertExists()
+        assertEquals(listOf(FeedbackCue.WRAPPED_OPEN), events.map { it.first })
+        ui.runOnIdle { model.progress.prefs.edit().putBoolean(FeedbackPreferences.SOUND, false).apply() }
+        ui.waitUntil(5_000) { !model.interactionFeedback.settings.sound }
+        ui.onNodeWithTag("wrapped-player").performTouchInput { swipeLeft() }
+        ui.onNodeWithText("2 / 4").assertExists()
+        assertEquals(FeedbackCue.WRAPPED_TAPE to false, events.last())
+        ui.onNodeWithContentDescription("Fermer").performClick()
+        assertEquals("path", model.route)
+        dismiss.assertIsDisplayed().performClick()
+        banner.assertDoesNotExist()
+        ui.onNodeWithTag("wrapped-player").assertDoesNotExist()
+        ui.onNodeWithTag("path-start-next").assertIsDisplayed()
+        capture("home-dismissed")
+        scenario!!.close()
+        val restored = start()
+        banner.assertDoesNotExist()
+        assertTrue(restored.wrappedHomeDismissed(year))
+        assertFalse(restored.wrappedHomeDismissed(year + 1))
+        ui.runOnIdle { restored.wrappedSeason = year + 1 }
+        banner.assertIsDisplayed()
+        ui.onNodeWithContentDescription("Masquer Hamigo Wrapped sur l’accueil pour ${year + 1}").assertExists()
+        ui.runOnIdle { restored.wrappedSeason = year }
+        banner.assertDoesNotExist()
+        ui.runOnIdle { restored.navigateTab("profile") }
+        dismiss.assertDoesNotExist()
+        banner.assertIsDisplayed().performClick()
+        ui.waitUntil(10_000) { ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithContentDescription("Fermer").performClick()
+        assertEquals("profile", restored.route)
+    }
+
     @Test fun oneAnswer()=player(1,"single")
     @Test fun noAnswers()=player(0,"quiet")
     @Test fun busyYear()=player(120,"busy")
@@ -291,11 +361,22 @@ class WrappedInstrumentedTest {
         val notice=notices().single().notification
         assertEquals(WrappedNotice.CHANNEL,notice.channelId)
         assertNotEquals(DailyReminder.CHANNEL_ID,notice.channelId)
+        assertEquals(R.drawable.ic_notification_wrapped, notice.smallIcon.resId)
+        assertTrue(notice.extras.getCharSequence(android.app.Notification.EXTRA_TITLE).toString().contains("Wrapped $year"))
+        assertTrue(notice.extras.containsKey(android.app.Notification.EXTRA_PICTURE))
         assertTrue(markers.getBoolean("posted-$year",false))
         if (InstrumentationRegistry.getArguments().getString("showShade")=="yes") {
             val automation=instrumentation.uiAutomation
             automation.executeShellCommand("cmd statusbar expand-notifications").close()
             Thread.sleep(3500)
+            // Optional manual inspection of System UI on the isolated emulator.
+            if (InstrumentationRegistry.getArguments().getString("inspectShade") == "yes") {
+                val marker = File(context.getExternalFilesDir(null), "wrapped-shade-ready")
+                marker.writeText("ready")
+                try {
+                    ui.waitUntil(180_000) { marker.readText() == "done" }
+                } finally { marker.delete() }
+            }
             assertEquals(1,notices().size)
             val bitmap=automation.takeScreenshot()
             val file=File(context.getExternalFilesDir(null),"wrapped-v2/notification.png")

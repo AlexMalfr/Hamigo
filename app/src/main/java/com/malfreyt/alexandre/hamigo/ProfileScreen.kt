@@ -93,7 +93,7 @@ fun ProfileScreen(model: AppModel, content: Content) {
             }
         }
         model.wrappedSeason?.let { year ->
-            item(key = "wrapped") { WrappedBanner(year) { model.wrappedRequest = year } }
+            item(key = "wrapped") { WrappedBanner(year) { model.wrappedRequest = WrappedRequest(year) } }
         }
         item(key = "profile-level") {
             Panel(color = Mist) {

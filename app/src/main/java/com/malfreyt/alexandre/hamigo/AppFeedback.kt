@@ -71,7 +71,13 @@ internal class AppFeedback(context:Context) {
         pool.setOnLoadCompleteListener {_,id,status->if(status==0)loaded.add(id)}
         val resources=mapOf("ui_click" to R.raw.ui_click,"ui_success" to R.raw.ui_success,"ui_error" to R.raw.ui_error,
             "ui_complete" to R.raw.ui_complete,"ui_finish" to R.raw.ui_finish,"ui_pico" to R.raw.ui_pico,
-            "ui_pico_footer" to R.raw.ui_pico_footer,"ui_mic_open" to R.raw.ui_mic_open,"ui_mic_close" to R.raw.ui_mic_close)
+            "ui_pico_footer" to R.raw.ui_pico_footer,"ui_mic_open" to R.raw.ui_mic_open,"ui_mic_close" to R.raw.ui_mic_close,
+            "ui_wrapped_open" to R.raw.ui_wrapped_open,
+            "ui_wrapped_tape" to R.raw.ui_wrapped_tape,
+            "ui_wrapped_dial" to R.raw.ui_wrapped_dial,
+            "ui_wrapped_paper" to R.raw.ui_wrapped_paper,
+            "ui_wrapped_ticket" to R.raw.ui_wrapped_ticket,
+            "ui_wrapped_award" to R.raw.ui_wrapped_award)
         val samples=resources.mapValues {pool.load(app,it.value,1)}
         FeedbackCue.entries.forEach {cue->FeedbackDesign.sound(cue)?.let {ids[cue]=samples.getValue(it)}}
     }

@@ -1,10 +1,13 @@
 package com.malfreyt.alexandre.hamigo
 
 internal enum class FeedbackCue { CLICK, SELECT, DRAG, SNAP, SUCCESS, ERROR, COMPLETE, FINISH, PICO, PICO_FOOTER,
-    SLIDER_TICK, SLIDER_MARK, SLIDER_EDGE, SLIDER_RELEASE, FLASH_FLIP, BINARY_ON, BINARY_OFF, MORSE_DOT, MORSE_DASH, ORDER_STEP, TRUE_FALSE, MIC_OPEN, MIC_CLOSE }
+    SLIDER_TICK, SLIDER_MARK, SLIDER_EDGE, SLIDER_RELEASE, FLASH_FLIP, BINARY_ON, BINARY_OFF, MORSE_DOT, MORSE_DASH, ORDER_STEP, TRUE_FALSE, MIC_OPEN, MIC_CLOSE,
+    WRAPPED_OPEN, WRAPPED_TAPE, WRAPPED_DIAL, WRAPPED_PAPER, WRAPPED_TICKET, WRAPPED_AWARD }
 internal data class HapticPattern(val times:LongArray,val strengths:IntArray)
 internal object FeedbackDesign {
     fun haptic(cue:FeedbackCue):HapticPattern?=when(cue) {
+        FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_DIAL,
+        FeedbackCue.WRAPPED_PAPER, FeedbackCue.WRAPPED_TICKET, FeedbackCue.WRAPPED_AWARD -> null
         FeedbackCue.MIC_OPEN,FeedbackCue.MIC_CLOSE->null
         FeedbackCue.CLICK->null // Ordinary navigation should not vibrate on every tap.
         FeedbackCue.SELECT->HapticPattern(longArrayOf(0,12),intArrayOf(0,48))
@@ -29,6 +32,10 @@ internal object FeedbackDesign {
     }
     fun volume(cue:FeedbackCue)=when(cue) {
         FeedbackCue.MIC_OPEN,FeedbackCue.MIC_CLOSE->.42f
+        FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_PAPER -> .42f
+        FeedbackCue.WRAPPED_DIAL -> .38f
+        FeedbackCue.WRAPPED_TICKET -> .27f
+        FeedbackCue.WRAPPED_AWARD -> .48f
         FeedbackCue.CLICK->.24f
         FeedbackCue.SELECT->.19f
         FeedbackCue.DRAG,FeedbackCue.SNAP->.2f
@@ -43,6 +50,12 @@ internal object FeedbackDesign {
     }
     fun sound(cue:FeedbackCue):String?=when(cue) {
         FeedbackCue.CLICK,FeedbackCue.SELECT,FeedbackCue.DRAG,FeedbackCue.SNAP->"ui_click"
+        FeedbackCue.WRAPPED_OPEN -> "ui_wrapped_open"
+        FeedbackCue.WRAPPED_TAPE -> "ui_wrapped_tape"
+        FeedbackCue.WRAPPED_DIAL -> "ui_wrapped_dial"
+        FeedbackCue.WRAPPED_PAPER -> "ui_wrapped_paper"
+        FeedbackCue.WRAPPED_TICKET -> "ui_wrapped_ticket"
+        FeedbackCue.WRAPPED_AWARD -> "ui_wrapped_award"
         FeedbackCue.SUCCESS->"ui_success"
         FeedbackCue.ERROR->"ui_error"
         FeedbackCue.COMPLETE->"ui_complete"

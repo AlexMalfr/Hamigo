@@ -27,3 +27,9 @@ Le récapitulatif final rassemble le style, son explication, les réponses et r�
 Les icônes de téléchargement et de partage agissent sur la page affichée. La finale ajoute « Tout enregistrer », qui comprend aussi le récapitulatif. Le rendu est le même dessin que dans le lecteur, au format PNG 1 080 × 1 920 sans les commandes. Le lot utilise l’instantané du lecteur et génère une seule image à la fois. Les images du dossier Pictures/Hamigo sont visibles dans la galerie et peuvent suivre les réglages de sauvegarde du téléphone. Android 8 et 9 demandent l’écriture sur le stockage partagé au premier enregistrement. Android 10 et versions suivantes passent par MediaStore sans cette permission.
 
 Le partage ouvre le sélecteur Android avec un fichier en cache et une autorisation temporaire de lecture. Il n’enregistre rien dans la galerie. Aucun nom, avatar, identifiant de compte, lien de sauvegarde ni contenu de question n’est ajouté aux images. Les résultats personnels restent visibles sur l’image choisie.
+
+## Troisième préversion locale
+
+En décembre, Parcours affiche la pochette sous la salutation après le tutoriel. Une croix permet de la masquer sur cet appareil pour l’année civile en cours. Elle reste dans Moi et revient sur Parcours en décembre suivant. Fermer le lecteur ramène à son point de départ. Le masquage et la réception de la notification sont indépendants.
+
+L’annonce annuelle utilise une icône d’étincelles, un titre court « 🎉 Wrapped » suivi de l’année et la question « Quel est ton style radio ? 📻 ». Le canal reste silencieux. Le lecteur ajoute six bruitages liés à la pochette, à la cassette, au cadran, au calendrier, au billet et au récapitulatif. Ils suivent le réglage Sons.

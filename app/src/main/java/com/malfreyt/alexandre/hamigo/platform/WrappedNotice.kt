@@ -43,11 +43,11 @@ internal object WrappedNotice {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra("hamigo_wrapped", year)
                     val content = PendingIntent.getActivity(context, ID, launch, flags)
-                    val title = "Hamigo Wrapped $year"
-                    val message = "Ton année radio en replay. Pico a fait le montage !"
+                    val title = "🎉 Wrapped $year"
+                    val message = "Quel est ton style radio ? 📻"
                     val timeout = Duration.between(now, LocalDate.of(year+1,1,1).atStartOfDay(now.zone))
                     val notice = Notification.Builder(context, CHANNEL)
-                        .setSmallIcon(R.drawable.ic_notification_radio)
+                        .setSmallIcon(R.drawable.ic_notification_wrapped)
                         .setLargeIcon(WrappedArtwork.picture(year, true))
                         .setColor(WrappedArtwork.dark)
                         .setContentTitle(title).setContentText(message)

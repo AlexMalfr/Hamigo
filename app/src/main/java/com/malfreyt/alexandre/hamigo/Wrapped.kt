@@ -11,6 +11,8 @@ import org.json.JSONObject
 /** December follows the civil clock. Learning records keep their original 03:00 study day. */
 internal fun wrappedYear(date: LocalDate): Int? = date.year.takeIf { date.monthValue == 12 }
 
+internal data class WrappedRequest(val year: Int, val fromHome: Boolean = false)
+
 internal data class Wrapped(
     val through: LocalDate,
     val xp: Long,

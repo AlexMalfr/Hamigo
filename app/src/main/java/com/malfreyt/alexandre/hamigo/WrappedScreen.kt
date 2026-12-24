@@ -46,10 +46,17 @@ import java.time.ZoneId
 import kotlin.math.abs
 
 @Composable
-internal fun WrappedBanner(year: Int, open: () -> Unit) {
+internal fun WrappedBanner(year: Int, dismiss: (() -> Unit)? = null, open: () -> Unit) {
+    val allow = LocalTourNavigationGuard.current
+    val feedback = LocalAppFeedback.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
         .background(Color(WrappedArtwork.dark)).testTag("wrapped-banner")
-        .clickable(onClickLabel = "Voir mon année", onClick = tourNavigation(open))
+        .clickable(role = Role.Button, onClickLabel = "Voir mon année") {
+            if (allow()) {
+                feedback?.event(FeedbackCue.WRAPPED_OPEN)
+                open()
+            }
+        }
         .padding(start = 18.dp, end = 6.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -60,7 +67,12 @@ internal fun WrappedBanner(year: Int, open: () -> Unit) {
                 Text("Voir mon année", color = Color(WrappedArtwork.mint), fontWeight = FontWeight.Bold)
             }
         }
-        Sleeve(Track.COVER, false, Modifier.fillMaxWidth(.39f).height(108.dp))
+        Sleeve(Track.COVER, false, Modifier.fillMaxWidth(if (dismiss == null) .39f else .28f).height(108.dp))
+        if (dismiss != null) {
+            IconButton(feedbackClick(dismiss), Modifier.align(Alignment.Top).testTag("wrapped-dismiss")) {
+                Icon(Icons.Rounded.Close, "Masquer Hamigo Wrapped sur l’accueil pour $year", tint = Cream)
+            }
+        }
     }
 }
 
@@ -107,6 +119,24 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             visible = true
             try { awaitCancellation() } finally { visible = false }
+        }
+    }
+    val feedback = LocalAppFeedback.current
+    // The banner sounds on explicit open. A restored player and a cancelled drag stay silent.
+    LaunchedEffect(pager, feedback) {
+        var previous = pager.settledPage
+        snapshotFlow { pager.settledPage }.collect { index ->
+            if (index != previous && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                feedback?.event(when (stories[index].track) {
+                    Track.COVER -> FeedbackCue.WRAPPED_OPEN
+                    Track.ANSWERS -> FeedbackCue.WRAPPED_TAPE
+                    Track.POWER -> FeedbackCue.WRAPPED_DIAL
+                    Track.RUN -> FeedbackCue.WRAPPED_PAPER
+                    Track.PEAK -> FeedbackCue.WRAPPED_TICKET
+                    Track.FINALE -> FeedbackCue.WRAPPED_AWARD
+                })
+            }
+            previous = index
         }
     }
     val elapsed = remember { Animatable(0f) }
@@ -201,7 +231,7 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                     Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         if (playing) "Pause" else "Lecture automatique", tint=fg)
                 }
-                if (!finale) TextButton(feedbackClick { go(stories.lastIndex) }) { Text("Passer", color=fg, fontWeight=FontWeight.Bold) }
+                if (!finale) TextButton({ go(stories.lastIndex) }) { Text("Passer", color=fg, fontWeight=FontWeight.Bold) }
                 IconButton(feedbackClick(close)) { Icon(Icons.Rounded.Close, "Fermer", tint=fg) }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
@@ -229,7 +259,7 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                if (i>0) IconButton(feedbackClick { go(i-1) }) { Icon(Icons.Rounded.ChevronLeft,"Précédent",tint=fg) }
+                if (i>0) IconButton({ go(i-1) }) { Icon(Icons.Rounded.ChevronLeft,"Précédent",tint=fg) }
                 if (exporting) Box(Modifier.size(48.dp),Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp),color=fg)
                 } else IconButton(feedbackClick { save(i..i) }, enabled=enabled) {
@@ -238,7 +268,7 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                 IconButton(feedbackClick { exportSlides(i..i,share=true) },enabled=enabled) {
                     Icon(Icons.Rounded.Share,"Partager cette image",tint=fg)
                 }
-                Button(feedbackClick { go(if(finale) 0 else i+1) },
+                Button({ go(if(finale) 0 else i+1) },
                     Modifier.weight(1f).heightIn(min=52.dp).testTag("wrapped-next"),
                     contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp),
                     colors=ButtonDefaults.buttonColors(containerColor=fg,contentColor=bg)) {

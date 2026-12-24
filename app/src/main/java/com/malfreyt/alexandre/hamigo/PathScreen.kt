@@ -134,7 +134,10 @@ internal class PathNavigationState(initialChapter:String?) {
             }
         }
     }
-    val prefixCount=2+(if(due.isNotEmpty())1 else 0)+(if(guideFirst)1 else 0)
+    val season = model.wrappedSeason
+    var dismissed by remember(model, season) { mutableStateOf(season != null && model.wrappedHomeDismissed(season)) }
+    val bannerYear = season?.takeUnless { dismissed || model.tour.active }
+    val prefixCount=2+(if(due.isNotEmpty())1 else 0)+(if(guideFirst)1 else 0)+(if(bannerYear!=null)1 else 0)
     fun parentKey(key:String)=if(key.startsWith("lesson-"))content.chapters.firstOrNull {chapter->chapter.lessons.any {"lesson-"+it.id==key}}?.let {"chapter-"+it.id} else key
     fun indexOf(key:String)=entries.indexOfFirst {it.key==parentKey(key)}.takeIf {it>=0}?.plus(prefixCount)
     val bottomOcclusion=with(density){(76.dp+LocalNavigationContentOverlap.current).roundToPx()}
@@ -181,7 +184,7 @@ internal class PathNavigationState(initialChapter:String?) {
     }
 
     // Measure the whole expanded group, including its lessons, before centring its actual bounds.
-    LaunchedEffect(anchor,expanded,entries,headerHeight,viewportHeight) {
+    LaunchedEffect(anchor,expanded,entries,headerHeight,viewportHeight,prefixCount) {
         val request=anchor ?: return@LaunchedEffect
         if(guideFirst||headerHeight==0||viewportHeight==0)return@LaunchedEffect
         snapshotFlow {listState.layoutInfo.totalItemsCount}.first {it==prefixCount+entries.size+1}
@@ -206,7 +209,7 @@ internal class PathNavigationState(initialChapter:String?) {
     val nearTop by remember(density) {
         derivedStateOf {!listState.canScrollBackward||listState.firstVisibleItemIndex<=1&&listState.firstVisibleItemScrollOffset<=with(density){48.dp.roundToPx()}}
     }
-    val nextAbove by remember(entries,next?.id,nextChapter?.id) {
+    val nextAbove by remember(entries,next?.id,nextChapter?.id,prefixCount) {
         derivedStateOf {
             val key="chapter-"+nextChapter?.id
             val visible=listState.layoutInfo.visibleItemsInfo.firstOrNull {it.key==key}
@@ -249,6 +252,12 @@ internal class PathNavigationState(initialChapter:String?) {
                 }
             }
             if(guideFirst)item(key="path-guide-reserve") {Spacer(Modifier.height(with(density){(viewportHeight*.56f).toDp()}))}
+            if (bannerYear != null) item(key="path-wrapped") {
+                WrappedBanner(bannerYear, dismiss = {
+                    model.dismissWrappedHome(bannerYear)
+                    dismissed = true
+                }) { model.wrappedRequest = WrappedRequest(bannerYear, fromHome = true) }
+            }
             item(key="path-mission") {
                 Panel(color=Mist) {
                     Row(verticalAlignment=Alignment.CenterVertically) {

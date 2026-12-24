@@ -137,7 +137,12 @@ class AppModel internal constructor(
         return false
     }
     internal var wrappedSeason by mutableStateOf(wrappedYear(java.time.LocalDate.now()))
-    internal var wrappedRequest by mutableStateOf<Int?>(null)
+    internal var wrappedRequest by mutableStateOf<WrappedRequest?>(null)
+    // Local to this installation, separate from synced progress and the annual notification marker.
+    internal fun wrappedHomeDismissed(year: Int) = progress.prefs.getBoolean("wrappedHomeDismissed-$year", false)
+    internal fun dismissWrappedHome(year: Int) {
+        progress.prefs.edit().putBoolean("wrappedHomeDismissed-$year", true).apply()
+    }
     private var routeState by mutableStateOf("path")
     var route:String
         get()=routeState

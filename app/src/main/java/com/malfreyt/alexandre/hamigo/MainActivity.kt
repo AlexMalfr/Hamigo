@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         intent?.getIntExtra("hamigo_wrapped", 0)?.takeIf { it == wrappedYear(java.time.LocalDate.now()) }
-            ?.let { model.wrappedRequest = it }
+            ?.let { model.wrappedRequest = WrappedRequest(it) }
         intent?.getStringExtra("hamigo_route")?.takeIf {it in setOf("path","friends")}?.let {model.route=it}
         if(intent?.action==Intent.ACTION_VIEW&&callback!=null&&HamigoLinks.isFeedbackReturn(callback)) {
             // Keep the question, memo, scroll and draft that were present before opening Tally.
@@ -322,11 +322,12 @@ private data class BackScreenSnapshot(
     if (request != null && !model.tour.active && model.session == null && model.lesson == null &&
         model.resource == null && !model.socialConsentPending && !model.socialDataConsentPending &&
         model.oauthSession == null && model.authSession == null && !model.debugToolsOpen) {
+        val destination = if (request.fromHome) "path" else "profile"
         LaunchedEffect(request, model.wrappedSeason) {
-            if (request == wrappedYear(java.time.LocalDate.now())) model.route = "profile"
+            if (request.year == wrappedYear(java.time.LocalDate.now())) model.route = destination
             else model.wrappedRequest = null
         }
-        if (request == model.wrappedSeason && model.route == "profile") {
+        if (request.year == model.wrappedSeason && model.route == destination) {
             WrappedDialog(model.displayedProgress ?: p) { model.wrappedRequest = null }
         }
     }
