@@ -105,7 +105,9 @@ class InteractionFeedbackInstrumentedTest {
         assertEquals(FeedbackSettings(sound=false,haptics=false),FeedbackPreferences.read(model.progress.prefs))
         val progress=model.progress.export()
         assertTrue(progress.contains("feedback-fixture"))
-        assertFalse("Device audio choices must not alter the existing backup schema",progress.contains(FeedbackPreferences.SOUND))
+        val settings = org.json.JSONObject(progress).getJSONObject(SyncedAppSettings.FIELD)
+        assertFalse(settings.getJSONObject(FeedbackPreferences.SOUND).getBoolean("value"))
+        assertFalse(settings.getJSONObject(FeedbackPreferences.HAPTICS).getBoolean("value"))
         ui.runOnIdle {model.progress.mergeCloud(progress)}
         assertFalse(FeedbackPreferences.read(model.progress.prefs).sound)
     }

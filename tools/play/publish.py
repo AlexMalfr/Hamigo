@@ -52,11 +52,13 @@ def request(session, method, url, **kwargs):
     return response.json() if response.content else {}
 
 
-def publish(session, metadata, aab, branch, track, *, upload=False, status="draft", send_for_review=False):
+def publish(session, metadata, aab, branch, track, *, upload=False, status="draft", send_for_review=False, notes_fr=None):
     if upload:
         require_upload_authorization()
     if status not in ("draft", "completed") or (send_for_review and status == "draft"):
         raise ValueError("Invalid status/review combination")
+    if notes_fr is not None and not 0 < len(notes_fr.strip()) <= 500:
+        raise ValueError("French release notes must contain 1 to 500 characters")
     base = f"{API}/applications/{PACKAGE}/edits"
     edit = request(session, "POST", base, json={})["id"]
     endpoint = f"{base}/{quote(edit, safe='')}"
@@ -82,6 +84,8 @@ def publish(session, metadata, aab, branch, track, *, upload=False, status="draf
         if int(bundle["versionCode"]) != metadata["versionCode"] or bundle.get("sha256", "").lower() != digest:
             raise ValueError("Uploaded bundle identity does not match candidate")
         release = {"name": metadata["versionName"], "versionCodes": [str(metadata["versionCode"])], "status": status}
+        if notes_fr is not None:
+            release["releaseNotes"] = [{"language": "fr-FR", "text": notes_fr.strip()}]
         request(session, "PUT", endpoint + "/tracks/" + quote(track, safe=""), json={"track": track, "releases": [release]})
         request(session, "POST", endpoint + ":validate")
         request(session, "POST", endpoint + ":commit", params={"changesNotSentForReview": str(not send_for_review).lower(),
@@ -104,6 +108,7 @@ def main():
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--status", choices=("draft", "completed"), default="draft")
     parser.add_argument("--send-for-review", action="store_true")
+    parser.add_argument("--notes-fr", type=Path)
     args = parser.parse_args()
     if args.list_tracks and (args.upload or args.metadata or args.aab):
         parser.error("--list-tracks cannot be combined with a candidate or upload")
@@ -115,7 +120,8 @@ def main():
     metadata = None if args.list_tracks else json.loads(args.metadata.read_text(encoding="utf-8"))
     with AuthorizedSession(credentials) as session:
         print(json.dumps(publish(session, metadata, args.aab, args.branch, args.track,
-                                 upload=args.upload, status=args.status, send_for_review=args.send_for_review)))
+                                 upload=args.upload, status=args.status, send_for_review=args.send_for_review,
+                                 notes_fr=args.notes_fr.read_text(encoding="utf-8") if args.notes_fr else None)))
 
 
 if __name__ == "__main__":

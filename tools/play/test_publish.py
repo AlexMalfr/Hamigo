@@ -100,6 +100,29 @@ class PlayTests(unittest.TestCase):
         self.assertTrue(commit[1].endswith(":commit"))
         self.assertEqual({"changesNotSentForReview": "true", "changesInReviewBehavior": "ERROR_IF_IN_REVIEW"}, commit[2]["params"])
 
+    def test_stable_submission_has_notes_and_preserves_concurrent_review(self):
+        calls = []
+        def request(session, method, url, **kwargs):
+            calls.append((method, url, kwargs))
+            if url.endswith("/edits"): return {"id": "fixture"}
+            if url.endswith("/tracks"): return {"tracks": TRACKS}
+            if method == "POST" and url.endswith("/bundles"):
+                return {"versionCode": 64, "sha256": hashlib.sha256(b"fixture").hexdigest()}
+            return {}
+        gates = {"PLAY_UPLOAD_ENABLED": "true", "PLAY_FIRST_RELEASE_COMPLETED": "true"}
+        with tempfile.TemporaryDirectory() as folder, patch.object(publish, "request", request), patch.dict(os.environ, gates):
+            aab = Path(folder) / "fixture.aab"
+            aab.write_bytes(b"fixture")
+            publish.publish(None, candidate("release"), aab, "main", "production", upload=True,
+                            status="completed", send_for_review=True, notes_fr="Bilan annuel")
+        update = next(kwargs["json"] for method, url, kwargs in calls if method == "PUT")
+        self.assertEqual("production", update["track"])
+        self.assertEqual("completed", update["releases"][0]["status"])
+        self.assertEqual([{"language": "fr-FR", "text": "Bilan annuel"}], update["releases"][0]["releaseNotes"])
+        self.assertTrue(calls[-1][1].endswith(":commit"))
+        self.assertEqual({"changesNotSentForReview": "false", "changesInReviewBehavior": "ERROR_IF_IN_REVIEW"},
+                         calls[-1][2]["params"])
+
     def test_unfinished_track_cannot_be_overwritten(self):
         tracks = copy.deepcopy(TRACKS)
         tracks[-1]["releases"] = [{"status": "draft", "versionCodes": ["63"]}]

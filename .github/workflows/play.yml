@@ -97,14 +97,19 @@ jobs:
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-      # First AAB is imported manually by the publication agent. These gates remain off until bootstrap is verified.
-      - name: Upload a Play draft
+      - name: Upload to Play and submit only the approved production commit
         if: vars.PLAY_UPLOAD_ENABLED == 'true' && vars.PLAY_FIRST_RELEASE_COMPLETED == 'true'
         env:
           SOURCE_BRANCH: ${{ steps.source.outputs.branch }}
+          PLAY_REVIEW_SHA: ${{ vars.PLAY_REVIEW_SHA }}
         run: |
           python -m pip install 'google-auth[requests]>=2,<3'
-          python tools/play/publish.py --metadata output/release/version.json --aab "output/release/Hamigo-${GITHUB_REF_NAME}.aab" --branch "$SOURCE_BRANCH" --upload --status draft
+          flags=(--status draft)
+          if [[ "$PLAY_TRACK" == production && "$SOURCE_BRANCH" == main && -n "$PLAY_REVIEW_SHA" ]]; then
+            [[ "$PLAY_REVIEW_SHA" == "$(git rev-parse HEAD)" ]] || { echo 'Production approval is for another commit.' >&2; exit 1; }
+            flags=(--status completed --send-for-review --notes-fr docs/RELEASE-NOTES.md)
+          fi
+          python tools/play/publish.py --metadata output/release/version.json --aab "output/release/Hamigo-${GITHUB_REF_NAME}.aab" --branch "$SOURCE_BRANCH" --upload "${flags[@]}"
       - name: Retrieve installable APK signed by Google with the historical key
         if: vars.PLAY_UPLOAD_ENABLED == 'true' && vars.PLAY_FIRST_RELEASE_COMPLETED == 'true'
         env:

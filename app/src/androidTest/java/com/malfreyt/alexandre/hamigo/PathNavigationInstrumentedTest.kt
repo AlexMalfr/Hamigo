@@ -255,7 +255,9 @@ class PathNavigationInstrumentedTest {
         val row=ui.onNodeWithTag("path-lesson-$HamigoWelcomeLesson").fetchSemanticsNode().boundsInRoot
         assertTrue("Introduction starts above viewport: $row / $list",row.top>=list.top)
         assertTrue("Introduction ends below viewport: $row / $list",row.bottom<=list.bottom)
-        assertAtFraction("path-lesson-$HamigoWelcomeLesson",.56f)
+        // The guided introduction is anchored in the thumb area, even in December.
+        assertAtFraction("path-lesson-$HamigoWelcomeLesson",.72f)
+        ui.onNodeWithTag("wrapped-banner").assertDoesNotExist()
         ui.onNodeWithTag("lesson-menu-$HamigoWelcomeLesson").assertIsNotEnabled()
         capture("path-guided-intro-visible")
     }
