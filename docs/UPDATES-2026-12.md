@@ -10,9 +10,9 @@ Le bilan prend un instantané à chaque ouverture et se recalcule après fermetu
 
 Le canal annuel silencieux peut être désactivé séparément du rappel dans Android. Le contrôle a lieu après une mise à jour, au retour dans l’application après l’accueil, au redémarrage, au changement de fuseau ou d’heure et par alarme inexacte non réveillante en décembre. Sous Ne pas déranger, nouvel essai trois heures plus tard ou au retour. Aucune permission supplémentaire n’est demandée. Le marqueur annuel local est posé après publication par Android, sans synchronisation entre appareils. Une réinstallation sans données peut donc recevoir un nouveau bilan. Une notification périmée ne lance pas un autre millésime.
 
-## Livraison en attente de validation
+## Préversions et livraison stable 1.1
 
-La préversion personnelle utilise le package et la signature historiques, le code déjà installé 59 et un nom distinct. Sa configuration Gradle locale est exclue du dépôt. Aucune modification du circuit de diffusion. Pour une future livraison validée, suivre VERSIONING.md, reprendre les changements dans la branche de version et réserver le prochain numéro via la CI. Le workflow play.yml réagit aux tags v* et aux relances manuelles sur ces tags. Le précontrôle play-preflight.yml est manuel.
+La préversion personnelle utilise le package et la signature historiques, le code déjà installé 59 et un nom distinct. Sa configuration Gradle locale est exclue du dépôt. La stable 1.1 passe par la réservation automatique et la validation du commit de production décrites dans VERSIONING.md. Le workflow play.yml réagit aux tags v* et aux relances manuelles sur ces tags. Le précontrôle play-preflight.yml est manuel.
 
 ## Deuxième préversion locale
 
