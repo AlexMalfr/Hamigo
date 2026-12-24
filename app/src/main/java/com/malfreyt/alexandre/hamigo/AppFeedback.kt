@@ -111,16 +111,19 @@ internal class AppFeedback(context:Context) {
         val audible=settings.sound&&FeedbackDesign.sound(cue)!=null&&(!FeedbackAudioGate.busy||(audioOwner!=null&&FeedbackAudioGate.ownedOnlyBy(audioOwner)))&&manager.getStreamVolume(AudioManager.STREAM_MUSIC)>0
         val tactile=settings.haptics&&vibrator?.hasVibrator()==true&&
             Settings.System.getInt(app.contentResolver,Settings.System.HAPTIC_FEEDBACK_ENABLED,1)!=0&&FeedbackDesign.haptic(cue)!=null
-        observer?.invoke(cue,audible,tactile)
+        var started = false
         if(audible) {
             val id=ids[cue]
             if(id!=null&&id in loaded) {
                 streams.forEach(pool::stop);streams.clear()
                 val volume=FeedbackDesign.volume(cue)
                 val stream=pool.play(id,volume,volume,if(cue==FeedbackCue.CLICK)0 else 1,0,1f)
-                if(stream!=0)streams.add(stream)
+                started = stream != 0
+                if (started) streams.add(stream)
             }
         }
+        // Verify the actual SoundPool result, including resource readiness and rejected plays.
+        observer?.invoke(cue,started,tactile)
         if(tactile)runCatching {
             val pattern=FeedbackDesign.haptic(cue)!!
             val effect=if(vibrator.hasAmplitudeControl())VibrationEffect.createWaveform(pattern.times,pattern.strengths,-1)

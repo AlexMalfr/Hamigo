@@ -32,10 +32,10 @@ internal object FeedbackDesign {
     }
     fun volume(cue:FeedbackCue)=when(cue) {
         FeedbackCue.MIC_OPEN,FeedbackCue.MIC_CLOSE->.42f
-        FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_PAPER -> .42f
-        FeedbackCue.WRAPPED_DIAL -> .38f
-        FeedbackCue.WRAPPED_TICKET -> .27f
-        FeedbackCue.WRAPPED_AWARD -> .48f
+        FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_PAPER,
+        FeedbackCue.WRAPPED_DIAL -> .76f
+        FeedbackCue.WRAPPED_TICKET -> .68f
+        FeedbackCue.WRAPPED_AWARD -> .67f
         FeedbackCue.CLICK->.24f
         FeedbackCue.SELECT->.19f
         FeedbackCue.DRAG,FeedbackCue.SNAP->.2f

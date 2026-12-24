@@ -71,7 +71,7 @@ internal data class Wrapped(
     }
 }
 
-internal enum class Track { COVER, ANSWERS, POWER, RUN, PEAK, FINALE }
+internal enum class Track { COVER, ANSWERS, POWER, RUN, PEAK, STYLE, FINALE }
 internal data class Story(val track: Track, val label: String, val headline: String, val caption: String, val note: String? = null)
 
 internal fun Number.wrappedNumber(): String = NumberFormat.getIntegerInstance(Locale.FRANCE).format(this)
@@ -122,7 +122,7 @@ internal fun Wrapped.stories(): List<Story> = buildList {
     }))
     if (peak != null && days > 1) add(Story(Track.PEAK, "Pic de puissance", peak.wrappedDate(),
         if (busy) "Si ton antenne a rougi, on sait pourquoi." else "Le jour où tout s’est accordé."))
-    add(Story(Track.FINALE, "Ton récap $year", when {
+    val style = Story(Track.STYLE, "Ton style radio", when {
         quiet && incomplete -> "Bande incomplète"
         quiet -> "Silence radio"
         busy && run >= 7 -> "Onde continue"
@@ -137,7 +137,10 @@ internal fun Wrapped.stories(): List<Story> = buildList {
         tiny -> "Tu restes dans le format court, jusqu’à 10 réponses et 3 jours avec XP. Collector !"
         incomplete -> "Quelques traces datées, mais un historique partiel. Pico reste à l’écoute."
         else -> "Plus de 3 jours avec XP ou de 10 réponses, sans atteindre 20 jours, 100 réponses ou 300 XP."
-    }, "Au ${through.wrappedDate()} $year" + if (incomplete) " · Historique partiel" else " · Données locales"))
+    })
+    add(style)
+    add(style.copy(track = Track.FINALE, label = "Ton récap $year",
+        note = if (incomplete) "Historique partiel" else null))
 }
 
 // Blank metrics remain unknown, rather than turning a missing history into a new zero.
@@ -155,9 +158,9 @@ internal fun Wrapped.recap(): List<Pair<String, String>> {
             runEnd == null -> "$run jours"
             else -> {
                 val fmt = DateTimeFormatter.ofPattern("dd/MM",Locale.FRANCE)
-                "$run j · ${runEnd.minusDays(run-1L).format(fmt)} – ${runEnd.format(fmt)}"
+                "$run j (${runEnd.minusDays(run-1L).format(fmt)} – ${runEnd.format(fmt)})"
             }
         },
-        "Pic de puissance" to (peak?.let { "${it.wrappedDate()} · ${peakXp.wrappedNumber()} XP" } ?: "—")
+        "Pic de puissance" to (peak?.let { "${it.wrappedDate()} (${peakXp.wrappedNumber()} XP)" } ?: "—")
     )
 }

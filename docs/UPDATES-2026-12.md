@@ -1,6 +1,6 @@
 # Décembre 2026 — Hamigo Wrapped
 
-Le bilan s’ouvre depuis le haut de Moi en décembre civil local. La pochette de disque, les ondes et les rayons sont dessinés avec Pico. Le lecteur accepte glissement, boutons, passage au dernier écran, relecture et fermeture. La lecture automatique est facultative et s’arrête en arrière-plan. Les commandes restent accessibles pendant le défilement du texte. Les animations désactivées dans Android laissent une lecture manuelle.
+Le bilan s’ouvre depuis Parcours et Moi en décembre civil local. La pochette de disque, les ondes et les rayons sont dessinés avec Pico. Le lecteur avance au rythme du joueur. Les commandes restent accessibles pendant le défilement du texte. Quand les animations sont désactivées dans Android, le lecteur présente directement les résultats.
 
 Le bilan prend un instantané à chaque ouverture et se recalcule après fermeture, y compris si une synchronisation a apporté de nouvelles données. Il ne modifie ni les XP, ni la série, ni les révisions. Les journées d’étude restent celles de Hamigo, coupure à 3 h. Les dates futures et les autres années sont exclues.
 
@@ -16,7 +16,7 @@ La préversion personnelle utilise le package et la signature historiques, le co
 
 ## Deuxième préversion locale
 
-Chaque page emporte son fond jusqu’aux bords de la fenêtre, les indicateurs et les commandes pendant le geste. Les pages voisines préchargées restent hors de l’arbre d’accessibilité. La pochette ouvre sur une cassette pour les réponses, un cadran pour les XP, un calendrier pour la série et un billet pour la meilleure journée. Seules les pages que l’historique permet de renseigner sont affichées.
+Chaque page emporte son fond jusqu’aux bords de la fenêtre. Les pages voisines préchargées restent hors de l’arbre d’accessibilité. La pochette ouvre sur une cassette pour les réponses, un cadran pour les XP, un calendrier pour la série et un billet pour la meilleure journée. Seules les pages que l’historique permet de renseigner sont affichées.
 
 Le récapitulatif final rassemble le style, son explication, les réponses et réussites, les points, le nombre de jours avec XP, la série et le meilleur jour avec son score. La première date est retenue en cas d’égalité. Les tirets signalent une valeur absente ou sans objet.
 
@@ -33,3 +33,11 @@ Le partage ouvre le sélecteur Android avec un fichier en cache et une autorisat
 En décembre, Parcours affiche la pochette sous la salutation après le tutoriel. Une croix permet de la masquer sur cet appareil pour l’année civile en cours. Elle reste dans Moi et revient sur Parcours en décembre suivant. Fermer le lecteur ramène à son point de départ. Le masquage et la réception de la notification sont indépendants.
 
 L’annonce annuelle utilise une icône d’étincelles, un titre court « 🎉 Wrapped » suivi de l’année et la question « Quel est ton style radio ? 📻 ». Le canal reste silencieux. Le lecteur ajoute six bruitages liés à la pochette, à la cassette, au cadran, au calendrier, au billet et au récapitulatif. Ils suivent le réglage Sons.
+
+## Quatrième préversion locale
+
+Les barres, la croix et les actions restent en place pendant le glissement. Toucher le bord gauche recule, toucher le bord droit avance. Le centre reste neutre. Le bouton principal avance puis propose de rejouer. Fermer l’encart de Parcours déclenche un message Android qui rappelle sa disponibilité dans Moi.
+
+Les compteurs de la cassette et du cadran défilent, le calendrier se déplie et le billet se met en place. Avant le récapitulatif, une médaille se retourne pour dévoiler le style radio et expliquer ses critères. Le récapitulatif reprend le style et les chiffres. Chaque export montre le résultat final, même pendant l’animation.
+
+Avec un historique complet, il y a cinq pages sans XP, six avec un seul jour crédité et sept dès deux jours crédités. Le calendrier demande au moins un jour et la meilleure journée prend une page dédiée seulement s’il y a plusieurs jours à comparer. Si l’historique est partiel, les chiffres inconnus restent omis.

@@ -68,7 +68,7 @@ class WrappedInstrumentedTest {
     }
     private fun capture(name:String) {
         ui.awaitForegroundFrames()
-        val file=File(context.getExternalFilesDir(null),"wrapped-v2/"+name+".png")
+        val file=File(context.getExternalFilesDir(null),"wrapped-v4/"+name+".png")
         file.parentFile!!.mkdirs()
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot()) {"No screenshot returned for foreground window"}
         try {file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}} finally {bitmap.recycle()}
@@ -94,21 +94,31 @@ class WrappedInstrumentedTest {
         assertTrue(Wrapped.read(JSONObject().put("answers",10),Instant.now(),zone).incomplete)
     }
 
+    private fun edgeTap(fraction: Float) {
+        ui.onNodeWithTag("wrapped-player").performTouchInput { click(percentOffset(fraction, .48f)) }
+        ui.waitForIdle()
+    }
+
     private fun transition() {
         val player=ui.onNodeWithTag("wrapped-player")
+        fun controls() = listOf("wrapped-next", "wrapped-progress").map {
+            ui.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+        }
+        val original = controls()
         player.performTouchInput {
             down(percentOffset(.95f,.48f))
             moveTo(percentOffset(.48f,.48f),320)
         }
         try {
             capture("mid-swipe")
-            val file=File(context.getExternalFilesDir(null),"wrapped-v2/mid-swipe.png")
+            assertEquals(original, controls())
+            val file=File(context.getExternalFilesDir(null),"wrapped-v4/mid-swipe.png")
             val bmp=BitmapFactory.decodeFile(file.path)
             try {
                 val seam=(bmp.width*4/10..bmp.width*6/10).first {
                     bmp.getPixel(it,bmp.height/20)==WrappedArtwork.mint
                 }
-                for (y in listOf(.05f,.52f,.96f)) {
+                for (y in listOf(.05f,.52f,.98f)) {
                     // The two backgrounds span the system insets as well as the story body.
                     val row=(bmp.height*y).toInt()
                     assertEquals(WrappedArtwork.dark,bmp.getPixel(seam-6,row))
@@ -177,7 +187,7 @@ class WrappedInstrumentedTest {
                     assertTrue(content.maxOf {it.second}-content.minOf {it.second}>900)
                 } finally {image.recycle()}
                 if (saved.contentEquals(bytes)) matches=true
-                if (all) File(context.getExternalFilesDir(null),"wrapped-v2/export-$index.png").writeBytes(saved)
+                if (all) File(context.getExternalFilesDir(null),"wrapped-v4/export-$index.png").writeBytes(saved)
             }
             assertTrue("Shared image must also be in the gallery",matches)
         } finally {
@@ -220,19 +230,29 @@ class WrappedInstrumentedTest {
         ui.onNodeWithTag("wrapped-banner").assertIsDisplayed()
         capture("$name-profile")
         val cues = java.util.concurrent.CopyOnWriteArrayList<FeedbackCue>()
+        val started = java.util.concurrent.CopyOnWriteArrayList<FeedbackCue>()
         if (count == 120) {
             ui.waitUntil(5_000) { model.interactionFeedback.soundsReady }
             ui.runOnIdle {
-                model.interactionFeedback.observer = { cue, _, _ ->
-                    if (cue.name.startsWith("WRAPPED_")) cues += cue
+                model.interactionFeedback.observer = { cue, playing, _ ->
+                    if (cue.name.startsWith("WRAPPED_")) {
+                        cues += cue
+                        if (playing) started += cue
+                    }
                 }
             }
         }
         ui.onNodeWithTag("wrapped-banner").performClick()
         ui.waitUntil(30_000) {ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty()}
-        val size=when(count){0->4;1->5;else->6}
+        val size=when(count){0->5;1->6;else->7}
+        ui.onNodeWithText("Passer").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Lecture automatique").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Précédent").assertDoesNotExist()
+        ui.onNodeWithText("1 / $size").assertDoesNotExist()
+        val footer = ui.onNodeWithTag("wrapped-next").fetchSemanticsNode().boundsInRoot
         repeat(size) { i ->
-            ui.onNodeWithText("${i+1} / $size").assertExists()
+            ui.onNodeWithTag("wrapped-page-$i").assertIsDisplayed()
+            assertEquals(footer, ui.onNodeWithTag("wrapped-next").fetchSemanticsNode().boundsInRoot)
             capture("$name-$i")
             if(count==120 && i==0) transition()
             if(count==120 && Build.VERSION.SDK_INT>=29) {
@@ -242,28 +262,53 @@ class WrappedInstrumentedTest {
                 }
                 if(i==size-1) verifyExport(true,size)
             }
-            if(i==0) {
-                ui.mainClock.autoAdvance=false
-                try {
-                    ui.onNodeWithContentDescription("Lecture automatique").performClick()
-                    ui.mainClock.advanceTimeBy(500)
-                    ui.onNodeWithContentDescription("Pause").performClick()
-                    ui.mainClock.advanceTimeBy(100)
-                } finally { ui.mainClock.autoAdvance=true }
+            if (i==0) {
+                edgeTap(.05f)
+                edgeTap(.50f)
+                ui.onNodeWithTag("wrapped-page-0").assertIsDisplayed()
             }
-            ui.onNodeWithTag("wrapped-next").performClick()
+            if (i == size-1) {
+                edgeTap(.95f)
+                ui.onNodeWithText("Rejouer").assertExists()
+                ui.onNodeWithContentDescription("Ton style radio", substring=true).assertExists()
+            }
+            if (i == size-2) {
+                ui.onNodeWithText("Mon récap").assertExists()
+                ui.onNodeWithTag("wrapped-save-all").assertDoesNotExist()
+                ui.onNodeWithContentDescription("Ton style radio", substring=true).assertExists()
+            }
+            if (count == 120 && i == size-3 && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                ui.mainClock.autoAdvance = false
+                try {
+                    ui.onNodeWithTag("wrapped-next").performClick()
+                    ui.mainClock.advanceTimeUntil(3000) {
+                        started.lastOrNull() == FeedbackCue.WRAPPED_AWARD || cues.lastOrNull() == FeedbackCue.WRAPPED_AWARD
+                    }
+                    ui.mainClock.advanceTimeBy(130)
+                    capture("reveal-start")
+                    ui.mainClock.advanceTimeBy(540)
+                    capture("reveal-mid")
+                } finally {
+                    ui.mainClock.autoAdvance = true
+                }
+            } else if (i == 1) edgeTap(.95f) else ui.onNodeWithTag("wrapped-next").performClick()
             ui.waitForIdle()
         }
-        ui.onNodeWithText("1 / $size").assertExists()
+        ui.onNodeWithTag("wrapped-page-0").assertIsDisplayed()
         if (count == 120) assertEquals(listOf(
             FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_TAPE, FeedbackCue.WRAPPED_DIAL,
             FeedbackCue.WRAPPED_PAPER, FeedbackCue.WRAPPED_TICKET, FeedbackCue.WRAPPED_AWARD,
-            FeedbackCue.WRAPPED_OPEN
+            FeedbackCue.WRAPPED_OPEN, FeedbackCue.WRAPPED_OPEN
         ), cues)
-        ui.onNodeWithText("Passer").performClick()
-        ui.onNodeWithText("Rejouer").assertExists()
-        ui.onNodeWithContentDescription("Précédent").performClick()
-        ui.onNodeWithText("${size-1} / $size").assertExists()
+        if (count == 120) {
+            val volume = context.getSystemService(android.media.AudioManager::class.java)
+                .getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+            assertEquals("SoundPool playback at media volume $volume", if (volume > 0) cues else emptyList<FeedbackCue>(), started)
+        }
+        edgeTap(.95f)
+        ui.onNodeWithTag("wrapped-page-1").assertIsDisplayed()
+        edgeTap(.05f)
+        ui.onNodeWithTag("wrapped-page-0").assertIsDisplayed()
         ui.onNodeWithContentDescription("Fermer").performClick()
         ui.onNodeWithTag("wrapped-banner").assertIsDisplayed()
         assertEquals(before,model.progress.totalAnswers)
@@ -274,9 +319,9 @@ class WrappedInstrumentedTest {
                 active.onActivity { model.navigateTab("path") }
                 requireNotNull(notice).notification.contentIntent.send()
                 ui.waitUntil(10_000) {ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty()}
-                ui.onNodeWithText("1 / $size").assertExists()
+                ui.onNodeWithTag("wrapped-page-0").assertIsDisplayed()
                 ui.onNodeWithTag("wrapped-player").performTouchInput { swipeLeft() }
-                ui.onNodeWithText("2 / $size").assertExists()
+                ui.onNodeWithTag("wrapped-page-1").assertIsDisplayed()
                 ui.onNodeWithContentDescription("Fermer").performClick()
                 assertEquals("profile",model.route)
             }
@@ -306,12 +351,12 @@ class WrappedInstrumentedTest {
         capture("home")
         banner.performClick()
         ui.waitUntil(10_000) { ui.onAllNodesWithTag("wrapped-player").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("1 / 4").assertExists()
+        ui.onNodeWithTag("wrapped-page-0").assertIsDisplayed()
         assertEquals(listOf(FeedbackCue.WRAPPED_OPEN), events.map { it.first })
         ui.runOnIdle { model.progress.prefs.edit().putBoolean(FeedbackPreferences.SOUND, false).apply() }
         ui.waitUntil(5_000) { !model.interactionFeedback.settings.sound }
         ui.onNodeWithTag("wrapped-player").performTouchInput { swipeLeft() }
-        ui.onNodeWithText("2 / 4").assertExists()
+        ui.onNodeWithTag("wrapped-page-1").assertIsDisplayed()
         assertEquals(FeedbackCue.WRAPPED_TAPE to false, events.last())
         ui.onNodeWithContentDescription("Fermer").performClick()
         assertEquals("path", model.route)
@@ -319,6 +364,7 @@ class WrappedInstrumentedTest {
         banner.assertDoesNotExist()
         ui.onNodeWithTag("wrapped-player").assertDoesNotExist()
         ui.onNodeWithTag("path-start-next").assertIsDisplayed()
+        Thread.sleep(950)
         capture("home-dismissed")
         scenario!!.close()
         val restored = start()
@@ -379,7 +425,7 @@ class WrappedInstrumentedTest {
             }
             assertEquals(1,notices().size)
             val bitmap=automation.takeScreenshot()
-            val file=File(context.getExternalFilesDir(null),"wrapped-v2/notification.png")
+            val file=File(context.getExternalFilesDir(null),"wrapped-v4/notification.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
             bitmap.recycle()

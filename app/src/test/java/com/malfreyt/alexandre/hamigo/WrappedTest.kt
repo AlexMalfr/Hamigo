@@ -31,7 +31,11 @@ class WrappedTest {
     @Test fun recapAndStyleExplainTheActualMilestone() {
         val single = Wrapped(date,3,1,1,date,3,1,1,false,date)
         assertEquals("3",single.recap().toMap()["XP gagnés"])
-        assertEquals("22 décembre · 3 XP",single.recap().toMap()["Pic de puissance"])
+        assertEquals("22 décembre (3 XP)",single.recap().toMap()["Pic de puissance"])
+        val end = single.stories().takeLast(2)
+        assertEquals(listOf(Track.STYLE, Track.FINALE), end.map { it.track })
+        assertEquals(end.first().headline, end.last().headline)
+        assertNull(end.last().note)
         assertTrue(single.stories().last().caption.contains("10 réponses"))
         val normal=single.copy(answers=99,xp=299,days=19,run=7)
         assertEquals("Fréquence libre",normal.stories().last().headline)

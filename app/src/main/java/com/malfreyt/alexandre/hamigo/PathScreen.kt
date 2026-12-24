@@ -134,6 +134,7 @@ internal class PathNavigationState(initialChapter:String?) {
             }
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val season = model.wrappedSeason
     var dismissed by remember(model, season) { mutableStateOf(season != null && model.wrappedHomeDismissed(season)) }
     val bannerYear = season?.takeUnless { dismissed || model.tour.active }
@@ -256,6 +257,9 @@ internal class PathNavigationState(initialChapter:String?) {
                 WrappedBanner(bannerYear, dismiss = {
                     model.dismissWrappedHome(bannerYear)
                     dismissed = true
+                    android.widget.Toast.makeText(context,
+                        "Wrapped masqué sur l’accueil pour $bannerYear. Retrouve-le dans Moi.",
+                        android.widget.Toast.LENGTH_LONG).show()
                 }) { model.wrappedRequest = WrappedRequest(bannerYear, fromHome = true) }
             }
             item(key="path-mission") {

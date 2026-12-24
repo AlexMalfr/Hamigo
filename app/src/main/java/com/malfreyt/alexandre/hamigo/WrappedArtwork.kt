@@ -15,7 +15,7 @@ internal object WrappedArtwork {
         Track.ANSWERS -> mint
         Track.POWER -> yellow
         Track.RUN -> pink
-        Track.FINALE -> paper
+        Track.STYLE, Track.FINALE -> paper
     }
 
     fun draw(c: Canvas, bounds: RectF, track: Track, phase: Float) {
@@ -59,7 +59,7 @@ internal object WrappedArtwork {
                 p.color = accent
                 c.drawCircle(0f,0f,92f,p)
             }
-            Track.RUN, Track.FINALE -> {
+            Track.RUN, Track.STYLE, Track.FINALE -> {
                 c.rotate(phase * 40f)
                 repeat(18) {
                     p.color = if (it%2==0) accent else if(track==Track.RUN) paper else pink
@@ -97,7 +97,7 @@ internal object WrappedArtwork {
         }
         c.restore()
         val light = if (track==Track.COVER || track==Track.PEAK) yellow else dark
-        if (track != Track.FINALE) {
+        if (track != Track.FINALE && track != Track.STYLE) {
             star(-123f,-65f,20f+3*wave,light)
             star(131f,64f,25f-4*wave,light)
         }
@@ -111,11 +111,11 @@ internal object WrappedArtwork {
             Track.RUN -> MascotMood.DETERMINED
             Track.POWER -> MascotMood.GOOFY
             Track.PEAK -> MascotMood.HAPPY
-            Track.FINALE -> MascotMood.CELEBRATE
+            Track.STYLE, Track.FINALE -> MascotMood.CELEBRATE
         }
         val pose = when(track) {
             Track.COVER, Track.RUN -> MascotPose.DANCE
-            Track.FINALE, Track.POWER -> MascotPose.JUMP
+            Track.STYLE, Track.FINALE, Track.POWER -> MascotPose.JUMP
             else -> MascotPose.WAVE
         }
         PicoRenderer.draw(c, RectF(-89f,-94f,89f,84f),mood,pose,phase)

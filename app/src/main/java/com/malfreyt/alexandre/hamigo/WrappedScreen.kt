@@ -15,6 +15,9 @@ import com.malfreyt.alexandre.hamigo.platform.NativeShare
 import com.malfreyt.alexandre.hamigo.platform.WrappedExport
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
@@ -87,15 +90,15 @@ private fun Sleeve(track: Track, animate: Boolean, modifier: Modifier) {
 
 @Composable
 internal fun WrappedDialog(progress: Progress, close: () -> Unit) {
-    val snapshot by produceState<Wrapped?>(null) {
-        val raw = progress.prefs.getString("progress", null)
-        value = withContext(Dispatchers.Default) {
-            val state = runCatching { JSONObject(raw ?: "{}") }.getOrNull()
-            val data = Wrapped.read(state ?: JSONObject(), Instant.now(), ZoneId.systemDefault())
-            if (state == null) data.copy(incomplete = true) else data
-        }
-    }
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val snapshot by produceState<Wrapped?>(null, progress) {
+            val raw = progress.prefs.getString("progress", null)
+            value = withContext(Dispatchers.Default) {
+                val state = runCatching { JSONObject(raw ?: "{}") }.getOrNull()
+                val data = Wrapped.read(state ?: JSONObject(), Instant.now(), ZoneId.systemDefault())
+                if (state == null) data.copy(incomplete = true) else data
+            }
+        }
         snapshot?.let { WrappedPlayer(it, close) } ?: Box(Modifier.fillMaxSize().background(Cream), Alignment.Center) {
             CircularProgressIndicator()
         }
@@ -110,9 +113,7 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
     val pager = rememberPagerState { stories.size }
     val scope = rememberCoroutineScope()
     val page = pager.currentPage
-    val last = page == stories.lastIndex
     val motion = ValueAnimator.areAnimatorsEnabled()
-    var playing by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(lifecycle) {
@@ -133,19 +134,11 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                     Track.POWER -> FeedbackCue.WRAPPED_DIAL
                     Track.RUN -> FeedbackCue.WRAPPED_PAPER
                     Track.PEAK -> FeedbackCue.WRAPPED_TICKET
-                    Track.FINALE -> FeedbackCue.WRAPPED_AWARD
+                    Track.STYLE -> FeedbackCue.WRAPPED_AWARD
+                    Track.FINALE -> FeedbackCue.WRAPPED_OPEN
                 })
             }
             previous = index
-        }
-    }
-    val elapsed = remember { Animatable(0f) }
-    LaunchedEffect(page, playing, visible, pager.isScrollInProgress) {
-        elapsed.snapTo(0f)
-        if (last) playing = false
-        if (motion && playing && visible && !last && !pager.isScrollInProgress) {
-            elapsed.animateTo(1f, tween(9500, easing = LinearEasing))
-            scope.launch { pager.animateScrollToPage(page+1) }
         }
     }
     fun go(index: Int) {
@@ -159,7 +152,6 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
     fun message(text: String) = Toast.makeText(context,text,Toast.LENGTH_SHORT).show()
     fun exportSlides(indices: IntRange, share: Boolean = false) {
         if (exporting) return
-        playing = false
         exporting = true
         scope.launch(Dispatchers.Main.immediate) {
             try {
@@ -184,7 +176,6 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
         requested = null
     }
     fun save(indices: IntRange) {
-        playing = false
         if (Build.VERSION.SDK_INT <= 28 && ContextCompat.checkSelfPermission(context,Manifest.permission.WRITE_EXTERNAL_STORAGE)
             != PackageManager.PERMISSION_GRANTED) {
             requested = indices
@@ -202,78 +193,143 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
         }
     }
 
-    // The entire page owns its color, system-bar underlay, progress and controls.
-    HorizontalPager(pager, Modifier.fillMaxSize().testTag("wrapped-player")
-        .semantics { paneTitle = "Hamigo Wrapped" }, key = { stories[it].track }) { i ->
-        val story = stories[i]
-        val density = LocalDensity.current
-        val poster = remember(data,i,density.fontScale) { WrappedPoster(data,story,density.fontScale) }
-        val fg = Color(poster.ink)
-        val bg = Color(poster.background)
-        val finale = i == stories.lastIndex
-        val enabled = !exporting && !pager.isScrollInProgress
-        val accessibility = if (i == page) Modifier else Modifier.clearAndSetSemantics { }
-        Column(accessibility.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(vertical=8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(start=18.dp,end=18.dp,top=4.dp),
-                horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-                stories.indices.forEach { index ->
-                    Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(fg.copy(alpha=.23f))) {
-                        if (index <= i) Box(Modifier.fillMaxHeight().fillMaxWidth(
-                            if (index == i && playing && i==page) elapsed.value else 1f).background(fg))
+    val density = LocalDensity.current
+    var controlsHeight by remember { mutableStateOf(76.dp) }
+    val dark = Color(WrappedArtwork.dark)
+    val paper = Color(WrappedArtwork.paper)
+    val current = pager.settledPage
+    val enabled = !exporting && !pager.isScrollInProgress
+    val navigate by rememberUpdatedState<(Int) -> Unit> { delta ->
+        if (!pager.isScrollInProgress) go(pager.settledPage + delta)
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Only the artwork and its edge-to-edge background travel with the gesture.
+        HorizontalPager(pager, Modifier.fillMaxSize().testTag("wrapped-player")
+            .pointerInput(Unit) {
+                detectTapGestures { point ->
+                    when {
+                        point.x < size.width * .30f -> navigate(-1)
+                        point.x > size.width * .70f -> navigate(1)
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(start=20.dp,end=8.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text("${i+1} / ${stories.size}", color=fg, fontWeight=FontWeight.Bold,
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                if (motion && !finale) IconButton(feedbackClick { playing = !playing },enabled=enabled) {
-                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        if (playing) "Pause" else "Lecture automatique", tint=fg)
-                }
-                if (!finale) TextButton({ go(stories.lastIndex) }) { Text("Passer", color=fg, fontWeight=FontWeight.Bold) }
-                IconButton(feedbackClick(close)) { Icon(Icons.Rounded.Close, "Fermer", tint=fg) }
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
+            .semantics {
+                paneTitle = "Hamigo Wrapped"
+                if (current > 0) customActions = listOf(
+                    CustomAccessibilityAction("Page précédente") { navigate(-1); true }
+                )
+            }, key = { stories[it].track }) { i ->
+            val story = stories[i]
+            val poster = remember(data,i,density.fontScale) { WrappedPoster(data,story,density.fontScale) }
+            val accessibility = if (i == page) Modifier.testTag("wrapped-page-$i") else Modifier.clearAndSetSemantics { }
+            BoxWithConstraints(accessibility.fillMaxSize().background(Color(poster.background))
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 56.dp, bottom = controlsHeight + if (i == stories.lastIndex) 48.dp else 0.dp),
+                contentAlignment = Alignment.Center) {
                 val width = maxWidth.coerceAtMost(460.dp)
                 val height = width * (poster.layoutHeight / 360f)
-                val scroll = rememberScrollState()
-                LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress) playing = false }
-                val rotation = if (motion && visible && page==i) rememberInfiniteTransition(label="Pico").animateFloat(
+                val rotation = if (motion && visible && page == i) rememberInfiniteTransition(label="Pico").animateFloat(
                     0f,1f,infiniteRepeatable(tween(7400,easing=LinearEasing)),label="Illustration") else null
-                Box(Modifier.verticalScroll(scroll)) {
+                val reveal = remember { Animatable(if (motion) 0f else 1f) }
+                var presented by remember { mutableStateOf(false) }
+                LaunchedEffect(current == i, visible, motion) {
+                    when {
+                        !motion -> reveal.snapTo(1f)
+                        current != i -> { presented = false; reveal.snapTo(0f) }
+                        presented -> reveal.snapTo(1f)
+                        visible -> {
+                            presented = true
+                            val duration = when (story.track) {
+                                Track.STYLE -> 1350
+                                Track.POWER, Track.ANSWERS -> 1000
+                                else -> 750
+                            }
+                            reveal.animateTo(1f, tween(duration, easing = LinearEasing))
+                        }
+                    }
+                }
+                Box(Modifier.verticalScroll(rememberScrollState())) {
                     Canvas(Modifier.width(width).height(height).semantics { contentDescription=poster.description }) {
                         val c = drawContext.canvas.nativeCanvas
                         val checkpoint = c.save()
                         c.scale(size.width/360f,size.width/360f)
-                        poster.draw(c,rotation?.value ?: .17f)
+                        if (motion) {
+                            val distance = abs(pager.currentPage + pager.currentPageOffsetFraction - i).coerceAtMost(1f)
+                            val zoom = 1f - .14f * distance
+                            c.scale(zoom, zoom, 180f, poster.layoutHeight / 2f)
+                        }
+                        poster.draw(c, rotation?.value ?: .17f, reveal.value)
                         c.restoreToCount(checkpoint)
                     }
                 }
             }
-            if (finale) TextButton(feedbackClick { save(stories.indices) },
-                Modifier.align(Alignment.CenterHorizontally).heightIn(min=48.dp).testTag("wrapped-save-all"),enabled=enabled) {
-                Icon(Icons.Rounded.Collections,null,tint=fg)
-                Spacer(Modifier.width(8.dp))
-                Text("Tout enregistrer (${stories.size})",color=fg,fontWeight=FontWeight.Bold)
+        }
+
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Row(Modifier.fillMaxWidth().padding(start=18.dp,end=8.dp,top=8.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).padding(end=8.dp).testTag("wrapped-progress")
+                    .semantics {
+                        progressBarRangeInfo = ProgressBarRangeInfo((current+1).toFloat(), 1f..stories.size.toFloat())
+                        liveRegion = LiveRegionMode.Polite
+                    }, horizontalArrangement=Arrangement.spacedBy(5.dp)) {
+                    stories.indices.forEach { index ->
+                        // Keep the segment still. Its contrast follows the background passing underneath.
+                        val light by remember(pager, index) { derivedStateOf {
+                            val x = .05f + .78f * (index + .5f) / stories.size
+                            val under = (pager.currentPage + pager.currentPageOffsetFraction + x).toInt()
+                                .coerceIn(stories.indices)
+                            WrappedArtwork.background(stories[under].track) != WrappedArtwork.dark
+                        } }
+                        val ink = if (light) dark else paper
+                        Box(Modifier.weight(1f).height(5.dp).clip(CircleShape)
+                            .background(if (index <= page) ink else ink.copy(alpha=.28f)))
+                    }
+                }
+                IconButton(feedbackClick(close)) {
+                    Icon(Icons.Rounded.Close, "Fermer", tint=dark,
+                        modifier=Modifier.size(34.dp).background(paper,CircleShape).padding(5.dp))
+                }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=4.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                if (i>0) IconButton({ go(i-1) }) { Icon(Icons.Rounded.ChevronLeft,"Précédent",tint=fg) }
-                if (exporting) Box(Modifier.size(48.dp),Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp),color=fg)
-                } else IconButton(feedbackClick { save(i..i) }, enabled=enabled) {
-                    Icon(Icons.Rounded.FileDownload,"Enregistrer cette image",tint=fg)
+            Spacer(Modifier.weight(1f))
+            if (current == stories.lastIndex) {
+                TextButton(feedbackClick { save(stories.indices) },
+                    Modifier.align(Alignment.CenterHorizontally).heightIn(min=48.dp).testTag("wrapped-save-all"),
+                    enabled=enabled) {
+                    Icon(Icons.Rounded.Collections,null,tint=dark)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Tout enregistrer (${stories.size})",color=dark,fontWeight=FontWeight.Bold)
                 }
-                IconButton(feedbackClick { exportSlides(i..i,share=true) },enabled=enabled) {
-                    Icon(Icons.Rounded.Share,"Partager cette image",tint=fg)
+            }
+            Row(Modifier.fillMaxWidth().onSizeChanged { controlsHeight = with(density) { it.height.toDp() } }
+                .padding(horizontal=16.dp,vertical=12.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                if (exporting) Box(Modifier.size(48.dp).background(paper,CircleShape),Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp),color=dark)
+                } else IconButton(feedbackClick { save(current..current) },
+                    Modifier.background(paper,CircleShape),enabled=enabled) {
+                    Icon(Icons.Rounded.FileDownload,"Enregistrer cette image",tint=dark)
                 }
-                Button({ go(if(finale) 0 else i+1) },
+                IconButton(feedbackClick { exportSlides(current..current,share=true) },
+                    Modifier.background(paper,CircleShape),enabled=enabled) {
+                    Icon(Icons.Rounded.Share,"Partager cette image",tint=dark)
+                }
+                val replay = current == stories.lastIndex
+                Button({ if (!pager.isScrollInProgress) go(if(replay) 0 else current+1) },
                     Modifier.weight(1f).heightIn(min=52.dp).testTag("wrapped-next"),
                     contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=fg,contentColor=bg)) {
-                    Text(if(finale) "Rejouer" else if(i==0) "C’est parti" else "Suite",fontWeight=FontWeight.Bold,fontSize=17.sp)
-                    if (density.fontScale<=1.4f) Icon(if(finale) Icons.Rounded.Replay else Icons.Rounded.ChevronRight,null)
+                    border=BorderStroke(1.5.dp,paper),
+                    colors=ButtonDefaults.buttonColors(containerColor=dark,contentColor=paper)) {
+                    val action = when (current) {
+                        0 -> "C’est parti"
+                        stories.lastIndex -> "Rejouer"
+                        stories.lastIndex - 2 -> if (density.fontScale > 1.15f) "Mon style" else "Mon style radio"
+                        stories.lastIndex - 1 -> "Mon récap"
+                        else -> "Suite"
+                    }
+                    Text(action, fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    if (density.fontScale<=1.4f) Icon(if(replay) Icons.Rounded.Replay else Icons.Rounded.ChevronRight,null)
                 }
             }
         }
