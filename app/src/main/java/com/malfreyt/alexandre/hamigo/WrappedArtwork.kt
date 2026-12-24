@@ -18,7 +18,7 @@ internal object WrappedArtwork {
         Track.STYLE, Track.FINALE -> paper
     }
 
-    fun draw(c: Canvas, bounds: RectF, track: Track, phase: Float) {
+    fun draw(c: Canvas, bounds: RectF, track: Track, phase: Float, showPico: Boolean = true) {
         c.save()
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         c.translate(bounds.centerX(), bounds.centerY())
@@ -118,7 +118,7 @@ internal object WrappedArtwork {
             Track.STYLE, Track.FINALE, Track.POWER -> MascotPose.JUMP
             else -> MascotPose.WAVE
         }
-        PicoRenderer.draw(c, RectF(-89f,-94f,89f,84f),mood,pose,phase)
+        if (showPico) PicoRenderer.draw(c, RectF(-89f,-94f,89f,84f),mood,pose,phase)
         c.restore()
     }
 

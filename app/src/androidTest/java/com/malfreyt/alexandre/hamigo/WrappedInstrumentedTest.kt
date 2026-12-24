@@ -68,7 +68,7 @@ class WrappedInstrumentedTest {
     }
     private fun capture(name:String) {
         ui.awaitForegroundFrames()
-        val file=File(context.getExternalFilesDir(null),"wrapped-v4/"+name+".png")
+        val file=File(context.getExternalFilesDir(null),"wrapped-v5/"+name+".png")
         file.parentFile!!.mkdirs()
         val bitmap=requireNotNull(instrumentation.uiAutomation.takeScreenshot()) {"No screenshot returned for foreground window"}
         try {file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}} finally {bitmap.recycle()}
@@ -99,7 +99,7 @@ class WrappedInstrumentedTest {
         ui.waitForIdle()
     }
 
-    private fun transition() {
+    private fun transition(medal: Boolean = false) {
         val player=ui.onNodeWithTag("wrapped-player")
         fun controls() = listOf("wrapped-next", "wrapped-progress").map {
             ui.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
@@ -110,14 +110,19 @@ class WrappedInstrumentedTest {
             moveTo(percentOffset(.48f,.48f),320)
         }
         try {
-            capture("mid-swipe")
+            capture(if (medal) "medal-swipe" else "mid-swipe")
             assertEquals(original, controls())
-            val file=File(context.getExternalFilesDir(null),"wrapped-v4/mid-swipe.png")
+            if (medal) return
+            val file=File(context.getExternalFilesDir(null),"wrapped-v5/mid-swipe.png")
             val bmp=BitmapFactory.decodeFile(file.path)
             try {
                 val seam=(bmp.width*4/10..bmp.width*6/10).first {
                     bmp.getPixel(it,bmp.height/20)==WrappedArtwork.mint
                 }
+                // The stationary next button changes colour at the very same x as the background.
+                val buttonY = (original.first().top + original.first().height*.22f).toInt()
+                assertEquals(WrappedArtwork.yellow,bmp.getPixel(seam-6,buttonY))
+                assertEquals(WrappedArtwork.pink,bmp.getPixel(seam+6,buttonY))
                 for (y in listOf(.05f,.52f,.98f)) {
                     // The two backgrounds span the system insets as well as the story body.
                     val row=(bmp.height*y).toInt()
@@ -187,7 +192,7 @@ class WrappedInstrumentedTest {
                     assertTrue(content.maxOf {it.second}-content.minOf {it.second}>900)
                 } finally {image.recycle()}
                 if (saved.contentEquals(bytes)) matches=true
-                if (all) File(context.getExternalFilesDir(null),"wrapped-v4/export-$index.png").writeBytes(saved)
+                if (all) File(context.getExternalFilesDir(null),"wrapped-v5/export-$index.png").writeBytes(saved)
             }
             assertTrue("Shared image must also be in the gallery",matches)
         } finally {
@@ -254,7 +259,7 @@ class WrappedInstrumentedTest {
             ui.onNodeWithTag("wrapped-page-$i").assertIsDisplayed()
             assertEquals(footer, ui.onNodeWithTag("wrapped-next").fetchSemanticsNode().boundsInRoot)
             capture("$name-$i")
-            if(count==120 && i==0) transition()
+            if (count==120 && (i==0 || i==size-2)) transition(medal=i!=0)
             if(count==120 && Build.VERSION.SDK_INT>=29) {
                 if(i==1 || i==size-1) {
                     verifyExport(false,1)
@@ -286,7 +291,11 @@ class WrappedInstrumentedTest {
                     }
                     ui.mainClock.advanceTimeBy(130)
                     capture("reveal-start")
-                    ui.mainClock.advanceTimeBy(540)
+                    ui.mainClock.advanceTimeBy(850)
+                    capture("reveal-heat")
+                    ui.mainClock.advanceTimeBy(315)
+                    capture("reveal-burst")
+                    ui.mainClock.advanceTimeBy(405)
                     capture("reveal-mid")
                 } finally {
                     ui.mainClock.autoAdvance = true
@@ -425,7 +434,7 @@ class WrappedInstrumentedTest {
             }
             assertEquals(1,notices().size)
             val bitmap=automation.takeScreenshot()
-            val file=File(context.getExternalFilesDir(null),"wrapped-v4/notification.png")
+            val file=File(context.getExternalFilesDir(null),"wrapped-v5/notification.png")
             file.parentFile!!.mkdirs()
             file.outputStream().use {bitmap.compress(Bitmap.CompressFormat.PNG,100,it)}
             bitmap.recycle()

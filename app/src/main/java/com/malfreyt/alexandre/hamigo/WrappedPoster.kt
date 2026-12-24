@@ -78,6 +78,7 @@ internal class WrappedPoster(
     private fun Canvas.type(value:String, x:Float, y:Float, size:Float, width:Float, tint:Int=ink,
                             align:Paint.Align=Paint.Align.CENTER, heavy:Boolean=true) {
         fill(tint)
+        if (value == story.label) p.alpha = (p.alpha*titleAlpha).roundToInt()
         p.typeface=if (heavy) bold else medium
         p.textSize=size
         p.textAlign=align
@@ -85,8 +86,25 @@ internal class WrappedPoster(
         if(length>width) p.textSize *= width/length
         drawText(value,x,y-(p.ascent()+p.descent())/2,p)
     }
-    private fun Canvas.pico(x:Float,y:Float,r:Float,mood:MascotMood,phase:Float, pose:MascotPose=MascotPose.WAVE) =
-        PicoRenderer.draw(this,RectF(x-r,y-r,x+r,y+r),mood,pose,phase)
+    private var titleAlpha = 1f
+    private var carried = false
+    val anchor = when (story.track) {
+        Track.COVER -> StoryAnchor(180f,271.4f,90.85f,MascotMood.COOL,MascotPose.DANCE)
+        Track.ANSWERS -> if (sideQuote) StoryAnchor(64f,356f,54f,MascotMood.SHOCKED)
+            else StoryAnchor(278f,305f,45f,MascotMood.SHOCKED)
+        Track.POWER -> StoryAnchor(282f,264f,52f,MascotMood.GOOFY,MascotPose.JUMP)
+        Track.RUN -> StoryAnchor(276f,254f,77f,MascotMood.DETERMINED,MascotPose.DANCE)
+        Track.PEAK -> StoryAnchor(277.22f,269.39f,40f,MascotMood.COOL,tilt=-4f)
+        Track.STYLE -> StoryAnchor(180f,177f,151f,MascotMood.CELEBRATE)
+        Track.FINALE -> StoryAnchor(180f,if(compactRecap) 70.54f else 96f,
+            if(compactRecap) 58.85f else 94.92f,MascotMood.CELEBRATE)
+    }
+
+    private fun Canvas.pico(phase:Float, x:Float=anchor.x, y:Float=anchor.y) {
+        if (carried) return
+        val r = anchor.radius
+        PicoRenderer.draw(this,RectF(x-r,y-r,x+r,y+r),anchor.mood,anchor.pose,phase)
+    }
 
     // Each entrance is driven by the same 0..1 clock. Exports always use the settled frame.
     private fun Float.stage(start: Float, end: Float) = ((this - start) / (end - start)).coerceIn(0f,1f)
@@ -130,7 +148,9 @@ internal class WrappedPoster(
         }
     }
 
-    fun draw(canvas:Canvas, phase:Float, reveal:Float=1f) = with(canvas) {
+    fun draw(canvas:Canvas, phase:Float, reveal:Float=1f, carry:Boolean=false, zoom:Float=1f) = with(canvas) {
+        titleAlpha = 1f - zoom.stage(1.05f,1.42f)
+        carried = carry
         when (story.track) {
             Track.COVER -> {
                 type(story.label,180f,32f,29f,316f)
@@ -139,7 +159,7 @@ internal class WrappedPoster(
                     val zoom = .65f + .35f*reveal.stage(0f,.84f).pop()
                     scale(zoom,zoom,180f,276f)
                     rotate(-22f*(1f-reveal.ease()),180f,276f)
-                    WrappedArtwork.draw(this,RectF(0f,154f,360f,399f),Track.COVER,phase)
+                    WrappedArtwork.draw(this,RectF(0f,154f,360f,399f),Track.COVER,phase,showPico = !carried)
                 }
             }
             Track.ANSWERS -> answers(phase,reveal)
@@ -149,7 +169,7 @@ internal class WrappedPoster(
             Track.STYLE -> award(phase,reveal)
             Track.FINALE -> recapHeader(phase,reveal)
         }
-        val entrance = reveal.stage(if (story.track == Track.STYLE) .65f else .24f, .95f).ease()
+        val entrance = reveal.stage(if (story.track == Track.STYLE) .76f else .24f, .95f).ease()
         if (entrance > 0) withSave {
             val dy = if (sideQuote) max(0f,(112-caption.height)/2f) else 0f
             translate(if (sideQuote) 120f else 22f, heroHeight + dy + 14f*(1f-entrance))
@@ -198,8 +218,7 @@ internal class WrappedPoster(
             }
             type(correct,180f,247f,19f*scale,260f,paper)
         }
-        if(sideQuote) pico(64f,356f,54f,MascotMood.SHOCKED,phase)
-        else pico(278f,305f,45f,MascotMood.SHOCKED,phase)
+        pico(phase)
     }
 
     private fun Canvas.power(phase:Float, reveal:Float) {
@@ -220,7 +239,7 @@ internal class WrappedPoster(
             box(26f,231f,308f,74f,37f,dark)
             type(days,48f,268f,21f*scale,190f,paper,Paint.Align.LEFT)
             drawCircle(282f,265f,51f,fill(mint))
-            pico(282f,264f,52f,MascotMood.GOOFY,phase,MascotPose.JUMP)
+            pico(phase)
         }
     }
 
@@ -241,7 +260,7 @@ internal class WrappedPoster(
             type(streakDates.orEmpty(),135f,214f,15f*scale,179f,dark,heavy=false)
             repeat((6*reveal.stage(.38f,.96f)).roundToInt()) { i -> box(48f+i*27,248f,19f,9f,5f,if(i%2==0) mint else yellow) }
         }
-        pico(276f,254f,77f,MascotMood.DETERMINED,phase,MascotPose.DANCE)
+        pico(phase)
     }
 
     private fun Canvas.ticket(phase:Float, reveal:Float) {
@@ -260,7 +279,7 @@ internal class WrappedPoster(
                 val h = 8f+16f*abs(sin(i*.6f+phase*2f*PI.toFloat()))
                 drawLine(50f+i*7,275f-h,50f+i*7,275f+h,stroke(dark,4f))
             }
-            pico(272f,276f,40f,MascotMood.COOL,phase)
+            pico(phase,272f,276f)
         }
     }
 
@@ -269,26 +288,10 @@ internal class WrappedPoster(
         withSave {
             val zoom = (.82f + .18f*reveal.stage(0f,.65f).pop()) * if (compactRecap) .62f else 1f
             scale(zoom,zoom,180f,29f)
-            WrappedArtwork.draw(this,RectF(80f,29f,280f,163f),Track.FINALE,phase)
-            // Pairs of laurel branches frame the medal, leaving Pico's antenna clear.
-            for(side in listOf(-1,1)) withSave {
-                scale(side.toFloat(),1f,180f,100f)
-                drawArc(79f,-23f,281f,169f,13f,48f,false,stroke(dark,2.4f))
-                repeat(6) { i ->
-                    val a=(14+i*8)*PI/180
-                    withSave {
-                        translate(180f+101f*cos(a).toFloat(),73f+96f*sin(a).toFloat())
-                        rotate(14f+i*8)
-                        drawOval(1f,-8f,16f,1f,fill(dark))
-                        drawOval(-12f,-9f,-1f,2f,fill(0xff087f82.toInt()))
-                    }
-                }
-                for(i in 0..4) withSave {
-                    val x=268f+(i%3)*26f
-                    val y=44f+i*10+4f*sin(phase*2f*PI.toFloat()+i)
-                    rotate(30f+i*60,x,y)
-                    box(x,y,6f,12f,3f,listOf(pink,yellow,mint)[i%3])
-                }
+            if (!carried) {
+                WrappedArtwork.draw(this,RectF(80f,29f,280f,163f),Track.FINALE,phase)
+                translate(180f,96f)
+                laurels(this,phase,1f)
             }
         }
         type("TON STYLE RADIO",180f,heroHeight-55f,13f*scale,314f,0xff086769.toInt())
@@ -296,51 +299,103 @@ internal class WrappedPoster(
     }
 
     private fun Canvas.award(phase:Float, reveal:Float) {
-        type(story.label,180f,26f,32f,317f)
-        val turn = reveal.stage(.12f,.44f)
-        val burst = reveal.stage(.27f,.87f)
-        // The mystery disc turns on its vertical axis, then the medal springs out.
-        if (turn < .5f) withSave {
-            scale(1f-2*turn,1f,180f,177f)
-            drawCircle(180f,177f,87f,fill(dark))
-            drawCircle(180f,177f,76f,stroke(mint,3f))
-            type("?",180f,172f,96f,110f,yellow)
-        } else withSave {
-            val zoom = .7f+.30f*burst.pop()
-            scale(zoom*(2*turn-1f),zoom,180f,177f)
-            WrappedArtwork.draw(this,RectF(29f,67f,331f,287f),Track.STYLE,phase)
-        }
-        if (burst > 0f) {
-            val spread = burst.pop()
-            for(side in listOf(-1,1)) withSave {
-                scale(side.toFloat(),1f,180f,177f)
-                rotate(18f*(1-spread),180f,177f)
-                drawArc(38f,33f,322f,311f,7f,53f*spread,false,stroke(dark,3.2f))
-                repeat(7) { i ->
-                    val a=(7+i*8)*PI/180
-                    withSave {
-                        translate(180f+142f*cos(a).toFloat(),172f+139f*sin(a).toFloat())
-                        rotate(14f+i*8)
-                        scale(spread,spread)
-                        drawOval(1f,-10f,19f,1f,fill(dark))
-                        drawOval(-15f,-10f,-1f,2f,fill(0xff087f82.toInt()))
-                    }
+        val opacity = 1f - reveal.stage(.5f,.56f) + reveal.stage(.63f,.73f)
+        type(story.label,180f,26f,32f,317f,(ink and 0xffffff) or ((255*opacity).roundToInt() shl 24))
+        // The radio winds up for 1.2 s, contracts for a beat, then breaks into a shockwave.
+        val heat = reveal.stage(.16f,.56f)
+        val burst = reveal.stage(.56f,.90f)
+        if (reveal < .56f) {
+            val charge = heat * heat
+            val wave = sin(heat * (9f + 32f*heat))
+            val squash = reveal.stage(.508f,.56f)
+            val wobble = wave * (.02f+.068f*charge)
+            val zoom = .72f + .28f*reveal.stage(0f,.19f).pop() + .21f*charge - .41f*squash
+            withSave {
+                translate(4f*wave*charge,3.8f*charge*cos(heat*59f))
+                rotate(6f*wave*charge,180f,177f)
+                scale(zoom+wobble,zoom-wobble,180f,177f)
+                // Bubbles swell at the rim, then collapse into the coin.
+                for (i in 0 until 13) {
+                    val angle = i*2.39996f
+                    val pulse = (.5f+.5f*sin(heat*(17f+i)+i*5f)) * heat
+                    val radius = 81f+20f*pulse
+                    drawCircle(180f+radius*cos(angle),177f+radius*sin(angle),
+                        (6f+10f*pulse)*heat,fill(if (i%2==0) pink else yellow))
                 }
-                for(i in 0..5) withSave {
-                    val x=180f+(97f+(i%3)*26f)*spread
-                    val y=177f-(104f-i*12)*spread+5f*sin(phase*2f*PI.toFloat()+i)
-                    rotate(30f+i*60+100f*(1f-burst),x,y)
-                    box(x,y,7f,15f,3.5f,when(i%3){0->pink;1->mint;else->yellow})
+                drawCircle(180f,177f,87f,fill(dark))
+                drawCircle(180f,177f,76f,stroke(mint,3f))
+                drawArc(98f,95f,262f,259f,-90f,360f*heat,false,stroke(yellow,4f))
+                type("?",180f,172f,96f,110f,yellow)
+            }
+        }
+        if (burst > 0f && burst < .87f) {
+            val blast = (burst/.87f).coerceIn(0f,1f)
+            val radius = 94f+165f*blast.ease()
+            drawCircle(180f,177f,radius,stroke(yellow,16f*(1f-blast)))
+            repeat(22) { i ->
+                val angle = i*2.39996f
+                val r = radius*(.62f+.12f*(i%4))
+                val x = 180f + r*cos(angle)
+                val y = 177f + r*sin(angle)+44f*blast*blast
+                withSave {
+                    rotate(i*17f+blast*260f,x,y)
+                    scale(1f-blast,1f-blast,x,y)
+                    box(x,y,8f,19f,4f,when(i%3){0->pink;1->mint;else->dark})
                 }
             }
         }
-        val name = reveal.stage(.36f,.79f).pop()
+        if (reveal >= .56f && !carried) withSave {
+            val zoom = 1f + 1.45f*(1f-burst.stage(0f,.86f).pop())
+            scale(zoom,zoom,180f,177f)
+            rotate(-24f*(1f-burst.ease()),180f,177f)
+            WrappedArtwork.draw(this,RectF(29f,67f,331f,287f),Track.STYLE,phase)
+        }
+        if (burst > .14f && !carried) withSave {
+            translate(180f,177f)
+            laurels(this,phase,0f,burst)
+        }
+        val name = reveal.stage(.64f,.9f).pop()
         if (name > 0f) withSave {
             scale(name,name,180f,346f)
             type(story.headline,180f,346f,44f,310f,dark)
         }
     }
 
+
+    /** Interpolate the whole wreath along with the medal, in coordinates relative to its centre. */
+    fun laurels(canvas:Canvas, phase:Float, travel:Float, burst:Float = 1f) = with(canvas) {
+        val spread = burst.stage(.14f,1f).pop()
+        val rx = 142f-41f*travel
+        val ry = 139f-43f*travel
+        val cy = -5f-18f*travel
+        val start = 7f+6f*travel
+        for(side in listOf(-1,1)) withSave {
+            scale(side.toFloat(),1f)
+            rotate(18f*(1-spread))
+            drawArc(-rx,cy-ry,rx,cy+ry,start,(53f-5f*travel)*spread,false,stroke(dark,3.2f-.8f*travel))
+            repeat(7) { i ->
+                val angle = start+i*8f
+                val a = angle*PI/180
+                withSave {
+                    translate(rx*cos(a).toFloat(),cy+ry*sin(a).toFloat())
+                    rotate(angle + 7f*(1f-travel))
+                    val leaf = spread*(1f-.18f*travel)*(if (i==6) 1f-travel else 1f)
+                    scale(leaf,leaf)
+                    drawOval(1f,-10f,19f,1f,fill(dark))
+                    drawOval(-15f,-10f,-1f,2f,fill(0xff087f82.toInt()))
+                }
+            }
+            repeat(6) { i -> withSave {
+                val x=(97f-9f*travel+(i%3)*26f)*spread
+                val y=-(104f-52f*travel-i*(12f-2f*travel))*spread+(5f-travel)*sin(phase*2f*PI.toFloat()+i)
+                translate(x,y)
+                rotate(30f+i*60+100f*(1f-burst))
+                val size=(1f-.17f*travel)*(if (i==5) 1f-travel else 1f)
+                scale(size,size)
+                box(0f,0f,7f,15f,3.5f,when(i%3){0->pink;1->mint;else->yellow})
+            } }
+        }
+    }
 
     fun render(index:Int, count:Int): Bitmap {
         val bitmap=Bitmap.createBitmap(1080,1920,Bitmap.Config.ARGB_8888)

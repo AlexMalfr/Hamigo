@@ -41,3 +41,9 @@ Les barres, la croix et les actions restent en place pendant le glissement. Touc
 Les compteurs de la cassette et du cadran défilent, le calendrier se déplie et le billet se met en place. Avant le récapitulatif, une médaille se retourne pour dévoiler le style radio et expliquer ses critères. Le récapitulatif reprend le style et les chiffres. Chaque export montre le résultat final, même pendant l’animation.
 
 Avec un historique complet, il y a cinq pages sans XP, six avec un seul jour crédité et sept dès deux jours crédités. Le calendrier demande au moins un jour et la meilleure journée prend une page dédiée seulement s’il y a plusieurs jours à comparer. Si l’historique est partiel, les chiffres inconnus restent omis.
+
+## Cinquième préversion locale
+
+Pico voyage entre les illustrations. Le déplacement horizontal pilote la profondeur, les changements de couleur des commandes et le début du mouvement de chaque objet. La cassette, le calendrier et le billet entrent en gros plan. Un geste annulé ramène Pico à son point de départ. Le lecteur respecte la désactivation des animations Android.
+
+Le jeton mystère tremble, se comprime puis éclate. La médaille et ses lauriers se déplacent ensemble vers le récapitulatif. Les six effets de l’interface reprennent désormais le micro, les impulsions et les recherches de fréquence d’un poste radio. Ils suivent toujours le réglage Sons et le volume média. Les images exportées restent lisibles à n’importe quel instant.

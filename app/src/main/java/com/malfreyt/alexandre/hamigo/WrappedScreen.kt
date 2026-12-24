@@ -28,6 +28,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
@@ -144,7 +151,7 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
     fun go(index: Int) {
         if (index !in stories.indices) return
         scope.launch {
-            if (motion && abs(index-page)==1) pager.animateScrollToPage(index) else pager.scrollToPage(index)
+            if (motion && abs(index-page)==1) pager.animateScrollToPage(index, animationSpec=tween(540,easing=FastOutSlowInEasing)) else pager.scrollToPage(index)
         }
     }
     var exporting by remember { mutableStateOf(false) }
@@ -197,6 +204,10 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
     var controlsHeight by remember { mutableStateOf(76.dp) }
     val dark = Color(WrappedArtwork.dark)
     val paper = Color(WrappedArtwork.paper)
+    val posters = remember(data,density.fontScale) { stories.map { WrappedPoster(data,it,density.fontScale) } }
+    val scrolls = remember(data) { stories.map { ScrollState(0) } }
+    val rotation = if (motion && visible) rememberInfiniteTransition(label="Pico").animateFloat(
+        0f,1f,infiniteRepeatable(tween(7400,easing=LinearEasing)),label="Illustration") else null
     val current = pager.settledPage
     val enabled = !exporting && !pager.isScrollInProgress
     val navigate by rememberUpdatedState<(Int) -> Unit> { delta ->
@@ -221,49 +232,96 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                 )
             }, key = { stories[it].track }) { i ->
             val story = stories[i]
-            val poster = remember(data,i,density.fontScale) { WrappedPoster(data,story,density.fontScale) }
+            val poster = posters[i]
             val accessibility = if (i == page) Modifier.testTag("wrapped-page-$i") else Modifier.clearAndSetSemantics { }
-            BoxWithConstraints(accessibility.fillMaxSize().background(Color(poster.background))
+            BoxWithConstraints(accessibility.fillMaxSize().clipToBounds().background(Color(poster.background))
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(top = 56.dp, bottom = controlsHeight + if (i == stories.lastIndex) 48.dp else 0.dp),
                 contentAlignment = Alignment.Center) {
                 val width = maxWidth.coerceAtMost(460.dp)
-                val height = width * (poster.layoutHeight / 360f)
-                val rotation = if (motion && visible && page == i) rememberInfiniteTransition(label="Pico").animateFloat(
-                    0f,1f,infiniteRepeatable(tween(7400,easing=LinearEasing)),label="Illustration") else null
-                val reveal = remember { Animatable(if (motion) 0f else 1f) }
+                val height = (width * (poster.layoutHeight / 360f)).coerceAtLeast(maxHeight)
+                val style = story.track == Track.STYLE
+                // The first part is scrubbed continuously. Start the remaining motion while the
+                // neighbouring page is still visible. Only commit the timed surprise on landing.
+                val active = if (style) current == i else page == i
+                val backFromRecap = style && current == stories.lastIndex
+                val away by remember(pager,i) { derivedStateOf {
+                    abs(pager.currentPage + pager.currentPageOffsetFraction - i) >= 1f
+                } }
+                val clock = remember { Animatable(if (motion) 0f else 1f) }
                 var presented by remember { mutableStateOf(false) }
-                LaunchedEffect(current == i, visible, motion) {
+                LaunchedEffect(active, away, visible, motion, backFromRecap) {
                     when {
-                        !motion -> reveal.snapTo(1f)
-                        current != i -> { presented = false; reveal.snapTo(0f) }
-                        presented -> reveal.snapTo(1f)
+                        !motion || backFromRecap -> clock.snapTo(1f)
+                        away -> { presented = false; clock.snapTo(0f) }
+                        !active -> Unit
+                        presented && !visible -> clock.snapTo(1f)
                         visible -> {
                             presented = true
                             val duration = when (story.track) {
-                                Track.STYLE -> 1350
-                                Track.POWER, Track.ANSWERS -> 1000
-                                else -> 750
+                                Track.STYLE -> 2550
+                                Track.POWER, Track.ANSWERS -> 870
+                                else -> 630
                             }
-                            reveal.animateTo(1f, tween(duration, easing = LinearEasing))
+                            clock.animateTo(1f, tween(duration, easing = LinearEasing))
                         }
                     }
                 }
-                Box(Modifier.verticalScroll(rememberScrollState())) {
+                Box(Modifier.verticalScroll(scrolls[i])) {
                     Canvas(Modifier.width(width).height(height).semantics { contentDescription=poster.description }) {
                         val c = drawContext.canvas.nativeCanvas
                         val checkpoint = c.save()
-                        c.scale(size.width/360f,size.width/360f)
-                        if (motion) {
-                            val distance = abs(pager.currentPage + pager.currentPageOffsetFraction - i).coerceAtMost(1f)
-                            val zoom = 1f - .14f * distance
-                            c.scale(zoom, zoom, 180f, poster.layoutHeight / 2f)
+                        val unit = size.width/360f
+                        val position = pager.currentPage + pager.currentPageOffsetFraction
+                        val distance = abs(position-i).coerceIn(0f,1f)
+                        val sharedMedal = position > stories.lastIndex-1
+                        val moving = motion && distance > 0f && distance < 1f
+                        if (moving && sharedMedal) {
+                            // Leave the travelling wreath alone in the frame between both titles.
+                            val fade = (1f - distance/.4f).coerceIn(0f,1f)
+                            if (fade <= 0f) {
+                                c.restoreToCount(checkpoint)
+                                return@Canvas
+                            }
+                            c.saveLayerAlpha(0f,0f,size.width,size.height,(255*fade*fade).toInt())
                         }
-                        poster.draw(c, rotation?.value ?: .17f, reveal.value)
+                        c.translate(0f,(size.height-poster.layoutHeight*unit)/2f)
+                        c.scale(unit,unit)
+                        var zoom = 1f
+                        if (moving && !sharedMedal) {
+                            // Alternating camera depth. The incoming cassette and ticket start
+                            // beyond the frame, while the other scene recedes into the distance.
+                            val closeUp = story.track == Track.ANSWERS || story.track == Track.RUN || story.track == Track.PEAK
+                            zoom = if (closeUp) 1f + 2.45f*distance*distance else 1f - .42f*distance
+                            c.scale(zoom,zoom,180f,poster.layoutHeight*.435f)
+                            c.rotate((position-i)*if (closeUp) 9f else -9f,180f,poster.layoutHeight*.435f)
+                        }
+                        val reveal = if (!motion || (style && sharedMedal)) 1f
+                            else storyEntrance(story.track,distance,clock.value)
+                        poster.draw(c, rotation?.value ?: .17f, reveal,
+                            carry = moving && (!style || sharedMedal), zoom = zoom)
                         c.restoreToCount(checkpoint)
                     }
                 }
             }
+        }
+
+        if (motion) Canvas(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(top=56.dp,bottom=controlsHeight).clipToBounds()) {
+            val pos = pager.currentPage + pager.currentPageOffsetFraction
+            val start = pos.toInt()
+            val fraction = pos-start
+            if (fraction <= 0f || start !in 0 until stories.lastIndex) return@Canvas
+            val unit = minOf(size.width,460.dp.toPx())/360f
+            fun anchor(i:Int): StoryAnchor {
+                val poster = posters[i]
+                val viewport = size.height - if(i == stories.lastIndex) 48.dp.toPx() else 0f
+                val top = ((viewport-poster.layoutHeight*unit)/2f).coerceAtLeast(0f)-scrolls[i].value
+                return poster.anchor.copy(y=top+poster.anchor.y*unit)
+            }
+            drawContext.canvas.nativeCanvas.carryPico(anchor(start),anchor(start+1),fraction,unit,
+                rotation?.value ?: .17f, medal = if (start+1 == stories.lastIndex) posters.last() else null,
+                toMystery = stories[start+1].track == Track.STYLE, viewportWidth = size.width)
         }
 
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -275,21 +333,13 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                         liveRegion = LiveRegionMode.Polite
                     }, horizontalArrangement=Arrangement.spacedBy(5.dp)) {
                     stories.indices.forEach { index ->
-                        // Keep the segment still. Its contrast follows the background passing underneath.
-                        val light by remember(pager, index) { derivedStateOf {
-                            val x = .05f + .78f * (index + .5f) / stories.size
-                            val under = (pager.currentPage + pager.currentPageOffsetFraction + x).toInt()
-                                .coerceIn(stories.indices)
-                            WrappedArtwork.background(stories[under].track) != WrappedArtwork.dark
-                        } }
-                        val ink = if (light) dark else paper
                         Box(Modifier.weight(1f).height(5.dp).clip(CircleShape)
-                            .background(if (index <= page) ink else ink.copy(alpha=.28f)))
+                            .sweep(pager,stories,StoryTint.Progress,index))
                     }
                 }
                 IconButton(feedbackClick(close)) {
                     Icon(Icons.Rounded.Close, "Fermer", tint=dark,
-                        modifier=Modifier.size(34.dp).background(paper,CircleShape).padding(5.dp))
+                        modifier=Modifier.size(34.dp).clip(CircleShape).sweep(pager,stories,StoryTint.Icon).padding(5.dp))
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -308,19 +358,20 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                 if (exporting) Box(Modifier.size(48.dp).background(paper,CircleShape),Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp),color=dark)
                 } else IconButton(feedbackClick { save(current..current) },
-                    Modifier.background(paper,CircleShape),enabled=enabled) {
+                    Modifier.clip(CircleShape).sweep(pager,stories,StoryTint.Icon),enabled=enabled) {
                     Icon(Icons.Rounded.FileDownload,"Enregistrer cette image",tint=dark)
                 }
                 IconButton(feedbackClick { exportSlides(current..current,share=true) },
-                    Modifier.background(paper,CircleShape),enabled=enabled) {
+                    Modifier.clip(CircleShape).sweep(pager,stories,StoryTint.Icon),enabled=enabled) {
                     Icon(Icons.Rounded.Share,"Partager cette image",tint=dark)
                 }
                 val replay = current == stories.lastIndex
                 Button({ if (!pager.isScrollInProgress) go(if(replay) 0 else current+1) },
-                    Modifier.weight(1f).heightIn(min=52.dp).testTag("wrapped-next"),
+                    Modifier.weight(1f).heightIn(min=52.dp).testTag("wrapped-next")
+                        .clip(CircleShape).sweep(pager,stories,StoryTint.Action),
                     contentPadding=PaddingValues(horizontal=8.dp,vertical=10.dp),
-                    border=BorderStroke(1.5.dp,paper),
-                    colors=ButtonDefaults.buttonColors(containerColor=dark,contentColor=paper)) {
+                    border=BorderStroke(1.5.dp,dark),
+                    colors=ButtonDefaults.buttonColors(containerColor=Color.Transparent,contentColor=dark)) {
                     val action = when (current) {
                         0 -> "C’est parti"
                         stories.lastIndex -> "Rejouer"
@@ -333,5 +384,56 @@ internal fun WrappedPlayer(data: Wrapped, close: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+private enum class StoryTint { Progress, Action, Icon }
+
+private fun Track.tint(part: StoryTint): Int {
+    val ink = WrappedArtwork.dark
+    val paper = WrappedArtwork.paper
+    val gold = WrappedArtwork.yellow
+    val mint = WrappedArtwork.mint
+    val coral = WrappedArtwork.pink
+    return when (part) {
+        StoryTint.Progress -> when (this) {
+            Track.COVER -> gold
+            Track.PEAK -> mint
+            Track.POWER, Track.STYLE -> 0xff075e62.toInt()
+            Track.RUN -> 0xff542631.toInt()
+            else -> ink
+        }
+        StoryTint.Action -> when (this) {
+            Track.COVER, Track.STYLE -> gold
+            Track.ANSWERS, Track.PEAK -> coral
+            Track.POWER, Track.FINALE -> mint
+            Track.RUN -> paper
+        }
+        StoryTint.Icon -> when (this) {
+            Track.COVER, Track.RUN -> mint
+            Track.PEAK, Track.FINALE -> gold
+            Track.STYLE -> coral
+            else -> paper
+        }
+    }
+}
+
+/** Sample the moving background at the actual position of a stationary control. */
+@Composable
+private fun Modifier.sweep(pager: PagerState, stories: List<Story>, part: StoryTint, index: Int = -1): Modifier {
+    var left by remember { mutableFloatStateOf(0f) }
+    return onGloballyPositioned { left = it.positionInRoot().x }.drawBehind {
+        val width = pager.layoutInfo.pageSize.toFloat()
+        val position = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f,stories.lastIndex.toFloat())
+        val first = position.toInt()
+        val edge = ((first+1-position)*width-left).coerceIn(0f,size.width)
+        fun paint(i:Int, start:Float, end:Float) {
+            if (start >= end) return
+            val color = Color(stories[i].track.tint(part))
+            drawRect(color, Offset(start,0f), Size(end-start,size.height),
+                alpha = if (index > i) .28f else 1f)
+        }
+        paint(first,0f,edge)
+        paint((first+1).coerceAtMost(stories.lastIndex),edge,size.width)
     }
 }
